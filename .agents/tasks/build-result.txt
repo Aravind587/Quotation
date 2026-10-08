@@ -1,0 +1,53 @@
+Angular Migration Build Result
+==============================
+Date: 2026-10-08 09:17:39
+Status: SUCCESS
+Build command: ng build
+Output: dist/quotation-ng/browser/
+
+Files generated:
+- index.html (18325 bytes)
+- main-*.js (entry point)
+- styles-*.css (31240 bytes, includes Tailwind CSS)
+- polyfills-*.js
+- Multiple lazy-loaded route chunks
+
+Key components migrated:
+- NavbarComponent (sticky, scroll-aware)
+- CartDrawerComponent (slide-over panel)
+- FloatingCartBarComponent (fixed bottom bar)
+- CategoryCardComponent
+- ProductCardComponent
+- QualityTierSelectorComponent
+- DimensionInputComponent
+- AddonSelectorComponent
+- PricePreviewBarComponent
+- QuotationSummaryComponent
+- CustomerDetailsFormComponent
+
+Pages:
+- HomeComponent (/)
+- CategoriesListComponent (/categories)
+- CategoryComponent (/categories/:categoryId)
+- ProductConfigComponent (/configure/:productId)
+- CartComponent (/cart)
+- QuotationComponent (/quotation)
+- QuoteBuilderComponent (/builder)
+
+Services:
+- CartService (Signal-based, localStorage-persisted)
+- PricingService
+- ExportService (PDF + XLSX)
+
+Features:
+- TailwindCSS v3 via PostCSS
+- Angular Signals + computed()
+- Lazy-loaded routes (loadComponent)
+- withComponentInputBinding() for route params as @Input
+- Inline SVG icons (no icon library dependency)
+- JSON data imported directly (resolveJsonModule: true)
+- PDF export via jsPDF + html2canvas
+- XLSX export via xlsx library
+
+Build warnings (non-blocking):
+- NG8107: Optional chain used where not needed (warnings only, no impact)
