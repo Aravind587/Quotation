@@ -1,126 +1,126 @@
-import { Component, Input, Output, EventEmitter, inject, computed } from '@angular/core';
+import { Component, Input, Output, EventEmitter, inject } from '@angular/core';
+import { Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
-import { RouterLink } from '@angular/router';
 import { CartService } from '../../services/cart.service';
 import { PricingService } from '../../services/pricing.service';
 import { IconComponent } from '../../shared/icon.component';
-import { Router } from '@angular/router';
+import settingsData from '../../data/settings.json';
 
 @Component({
   selector: 'app-cart-drawer',
   standalone: true,
-  imports: [CommonModule, RouterLink, IconComponent],
+  imports: [CommonModule, IconComponent],
   template: `
     <!-- Backdrop -->
     @if (open) {
-      <div class="no-print fixed inset-0 bg-black/50 z-50 transition-opacity"
-           (click)="closed.emit()"></div>
+      <div class="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm"
+           (click)="close.emit()"
+           aria-hidden="true"></div>
     }
 
     <!-- Drawer -->
-    <div [class]="'no-print fixed top-0 right-0 h-full w-full max-w-md bg-white z-50 shadow-2xl flex flex-col transition-transform duration-300 ' + (open ? 'translate-x-0' : 'translate-x-full')">
+    <div role="dialog" aria-modal="true" aria-label="Quotation cart"
+         [class]="'fixed top-0 right-0 z-50 h-full w-full max-w-sm bg-white shadow-2xl flex flex-col transition-transform duration-300 ease-in-out ' +
+                  (open ? 'translate-x-0' : 'translate-x-full')">
+
       <!-- Header -->
       <div class="flex items-center justify-between px-5 py-4 border-b border-stone-100">
         <div class="flex items-center gap-2">
-          <app-icon name="ShoppingCart" [size]="20" class="text-brand-500" />
-          <h2 class="font-display font-semibold text-lg text-stone-800">My Quote</h2>
-          @if (cart.itemCount() > 0) {
-            <span class="badge bg-brand-100 text-brand-700">{{ cart.itemCount() }}</span>
-          }
+          <app-icon name="ShoppingCart" [size]="18" class="text-brand-500" />
+          <h2 class="font-display font-semibold text-stone-800">
+            My Quote ({{ cart.items().length }})
+          </h2>
         </div>
-        <button (click)="closed.emit()" class="btn-ghost p-2">
-          <app-icon name="X" [size]="20" />
+        <button (click)="close.emit()"
+                class="p-1.5 rounded-lg hover:bg-stone-100 text-stone-500"
+                aria-label="Close cart">
+          <app-icon name="X" [size]="18" />
         </button>
       </div>
 
       <!-- Items -->
-      <div class="flex-1 overflow-y-auto px-5 py-4">
+      <div class="flex-1 overflow-y-auto px-5 py-3 space-y-3">
         @if (cart.items().length === 0) {
-          <div class="flex flex-col items-center justify-center h-full text-center gap-4">
-            <div class="w-16 h-16 bg-stone-100 rounded-full flex items-center justify-center">
-              <app-icon name="PackageOpen" [size]="32" class="text-stone-400" />
-            </div>
-            <div>
-              <p class="font-medium text-stone-700">Your quote is empty</p>
-              <p class="text-sm text-stone-500 mt-1">Browse categories to add products</p>
-            </div>
-            <button (click)="browseCats()" class="btn-primary">
-              <app-icon name="Grid3X3" [size]="16" />
+          <div class="flex flex-col items-center justify-center h-full text-center text-stone-400 py-16">
+            <app-icon name="PackageOpen" [size]="48" class="mb-4 text-stone-200" />
+            <p class="font-medium text-stone-500">Your quote is empty</p>
+            <p class="text-sm mt-1">Browse products and add items to get started.</p>
+            <button (click)="goToCategories()"
+                    class="mt-6 btn-primary text-sm">
               Browse Products
             </button>
           </div>
         } @else {
-          <div class="space-y-3">
-            @for (item of cart.items(); track item.id) {
-              <div class="bg-stone-50 rounded-xl p-3.5">
-                <div class="flex items-start justify-between gap-2">
-                  <div class="flex-1 min-w-0">
-                    <p class="font-semibold text-stone-800 text-sm leading-tight truncate">{{ item.product.name }}</p>
-                    @if (item.roomLabel) {
-                      <p class="text-xs text-stone-500 mt-0.5">{{ item.roomLabel }}</p>
-                    }
-                    <p class="text-xs text-brand-600 font-medium mt-0.5">{{ item.tier?.tierName }}</p>
-                    @if (item.product.unitType !== 'per_unit') {
-                      <p class="text-xs text-stone-500">
-                        {{ item.dimensions.length }} × {{ item.dimensions.width }}
-                        {{ item.product.unitType === 'per_sqft' ? 'ft' : 'rft' }}
-                      </p>
-                    }
-                  </div>
-                  <div class="flex flex-col items-end gap-1.5">
-                    <p class="font-bold text-stone-800 text-sm">
-                      {{ pricing.formatCurrency(lineTotal(item)) }}
-                    </p>
-                    <button (click)="cart.removeItem(item.id)"
-                            class="text-red-400 hover:text-red-600 transition-colors p-1">
-                      <app-icon name="Trash2" [size]="14" />
-                    </button>
-                  </div>
-                </div>
+          @for (item of cart.items(); track item.id) {
+            <div class="flex items-start gap-3 p-3 rounded-xl bg-stone-50">
+              <div class="flex-1 min-w-0">
+                <p class="text-sm font-semibold text-stone-800 truncate">
+                  {{ item.product?.name }}
+                </p>
+                @if (item.roomLabel) {
+                  <p class="text-xs text-brand-600 font-medium">{{ item.roomLabel }}</p>
+                }
+                <p class="text-xs text-stone-500 mt-0.5">
+                  {{ item.tier?.tierName }} tier
+                  @if (item.product?.unitType !== 'per_unit') {
+                    · {{ item.dimensions?.length }} × {{ item.dimensions?.width }} ft
+                  }
+                </p>
+                <p class="text-sm font-bold text-stone-800 mt-1">
+                  {{ pricing.formatCurrency(lineTotal(item)) }}
+                </p>
               </div>
-            }
-          </div>
+              <button (click)="cart.removeItem(item.id)"
+                      class="p-1.5 text-stone-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors shrink-0"
+                      aria-label="Remove item">
+                <app-icon name="Trash2" [size]="14" />
+              </button>
+            </div>
+          }
         }
       </div>
 
       <!-- Footer -->
       @if (cart.items().length > 0) {
         <div class="border-t border-stone-100 px-5 py-4 space-y-3">
-          <div class="flex justify-between items-center">
-            <span class="text-stone-600 font-medium">Subtotal</span>
-            <span class="font-bold text-lg text-stone-800">{{ pricing.formatCurrency(subtotal()) }}</span>
+          <div class="flex justify-between items-center text-sm">
+            <span class="text-stone-500">Subtotal (excl. GST)</span>
+            <span class="font-bold text-stone-800 text-base">
+              {{ pricing.formatCurrency(subtotal()) }}
+            </span>
           </div>
-          <a routerLink="/cart" (click)="closed.emit()"
-             class="btn-primary w-full justify-center">
+          <button (click)="goToCart()" class="btn-primary w-full justify-center">
+            Review &amp; Generate Quote
             <app-icon name="ArrowRight" [size]="16" />
-            Review & Generate Quote
-          </a>
+          </button>
         </div>
       }
     </div>
   `,
 })
 export class CartDrawerComponent {
-  @Input() open: boolean = false;
-  @Output() closed = new EventEmitter<void>();
+  @Input() open = false;
+  @Output() close = new EventEmitter<void>();
 
   cart = inject(CartService);
   pricing = inject(PricingService);
   private router = inject(Router);
 
-  subtotal = computed(() => {
-    return this.cart.items().reduce((sum, item) => {
-      const calc = this.pricing.calcLineItem(item.product, item.tier, item.dimensions, item.quantity, item.selectedAddons);
-      return sum + calc.lineTotal;
-    }, 0);
-  });
-
   lineTotal(item: any): number {
     return this.pricing.calcLineItem(item.product, item.tier, item.dimensions, item.quantity, item.selectedAddons).lineTotal;
   }
 
-  browseCats() {
+  subtotal(): number {
+    return this.cart.items().reduce((sum, item) => sum + this.lineTotal(item), 0);
+  }
+
+  goToCart() {
+    this.close.emit();
+    this.router.navigate(['/cart']);
+  }
+
+  goToCategories() {
+    this.close.emit();
     this.router.navigate(['/categories']);
-    this.closed.emit();
   }
 }

@@ -1,116 +1,142 @@
-import { Component, Output, EventEmitter, inject, signal, HostListener } from '@angular/core';
-import { RouterLink, RouterLinkActive, Router, NavigationEnd } from '@angular/router';
+import { Component, inject, signal, Output, EventEmitter } from '@angular/core';
+import { RouterLink, Router, NavigationEnd } from '@angular/router';
 import { CommonModule } from '@angular/common';
-import { CartService } from '../../services/cart.service';
 import { IconComponent } from '../../shared/icon.component';
+import { ProjectService } from '../../services/project.service';
 import { filter } from 'rxjs/operators';
 
 @Component({
   selector: 'app-navbar',
   standalone: true,
-  imports: [RouterLink, RouterLinkActive, CommonModule, IconComponent],
+  imports: [RouterLink, CommonModule, IconComponent],
+  styles: [`
+    .nav-tab-active {
+      background: #5c4a1e;
+      color: white;
+    }
+    .nav-tab-inactive {
+      color: #78716c;
+    }
+    .nav-tab-inactive:hover {
+      color: #1c1917;
+      background: #f5f5f4;
+    }
+    .btn-primary {
+      background: #5c4a1e;
+      color: white;
+    }
+    .btn-primary:hover {
+      background: #6e5924;
+    }
+  `],
   template: `
-    <nav [class]="'no-print fixed top-0 left-0 right-0 z-40 transition-all duration-200 ' + (scrolled() ? 'bg-white/95 backdrop-blur-sm shadow-md' : 'bg-white/80 backdrop-blur-sm')">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="flex items-center justify-between h-16">
-          <!-- Logo -->
-          <a routerLink="/" class="flex items-center gap-2.5">
-            <div class="w-9 h-9 bg-brand-500 rounded-xl flex items-center justify-center shadow-sm">
-              <span class="text-white font-bold text-lg font-display">IQ</span>
-            </div>
-            <div class="hidden sm:block">
-              <span class="font-display font-bold text-lg text-stone-800">InteriorQuote</span>
-            </div>
+    <header class="no-print bg-white border-b border-stone-200 sticky top-0 z-40">
+      <div class="max-w-screen-xl mx-auto px-4 h-14 flex items-center gap-4">
+
+        <!-- Logo -->
+        <a routerLink="/projects" class="flex items-center gap-2.5 shrink-0">
+          <div class="w-8 h-8 rounded-lg flex items-center justify-center btn-primary"
+               style="background:#5c4a1e">
+            <span class="text-white text-sm font-bold">IQ</span>
+          </div>
+          <span class="font-semibold text-stone-800 text-sm hidden sm:block">InteriorCraft Studio</span>
+        </a>
+
+        <!-- Nav tabs -->
+        <nav class="flex items-center gap-1 flex-1">
+          <a routerLink="/projects"
+             [class]="'px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ' + (isActive('/projects') ? 'nav-tab-active' : 'nav-tab-inactive')">
+            Projects
           </a>
 
-          <!-- Desktop nav -->
-          <div class="hidden md:flex items-center gap-1">
-            @for (link of navLinks; track link.to) {
-              <a [routerLink]="link.to"
-                 [class]="'flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors ' + (isActive(link.to) ? 'text-brand-600 bg-brand-50' : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100')">
-                <app-icon [name]="link.icon" [size]="16" />
-                {{ link.label }}
-              </a>
-            }
-          </div>
+          @if (isBuilderOrPreview()) {
+            <a [routerLink]="['/builder', currentProjectId()]"
+               [class]="'px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ' + (isActive('/builder') ? 'nav-tab-active' : 'nav-tab-inactive')">
+              Builder
+            </a>
+            <a [routerLink]="['/preview', currentProjectId()]"
+               [class]="'px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ' + (isActive('/preview') ? 'nav-tab-active' : 'nav-tab-inactive')">
+              Preview
+            </a>
+          }
 
-          <!-- Cart button -->
-          <div class="flex items-center gap-2">
-            <button (click)="emitCartOpen()"
-                    class="relative flex items-center gap-2 px-3 py-2 rounded-xl bg-brand-500 text-white text-sm font-semibold hover:bg-brand-600 transition-colors shadow-sm">
-              <app-icon name="ShoppingCart" [size]="18" />
-              <span class="hidden sm:inline">My Quote</span>
-              @if (cart.itemCount() > 0) {
-                <span class="absolute -top-1.5 -right-1.5 w-5 h-5 bg-red-500 text-white text-xs rounded-full flex items-center justify-center font-bold cart-badge-pop">
-                  {{ cart.itemCount() }}
-                </span>
-              }
+          <a routerLink="/settings"
+             [class]="'px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ' + (isActive('/settings') ? 'nav-tab-active' : 'nav-tab-inactive')">
+            Settings
+          </a>
+        </nav>
+
+        <!-- Right side: context-sensitive -->
+        @if (isBuilder()) {
+          <div class="flex items-center gap-2 shrink-0">
+            <button class="px-3 py-1.5 text-sm border border-stone-300 rounded-lg text-stone-700 hover:bg-stone-50 transition-colors font-medium"
+                    (click)="saveProject()">
+              Save
             </button>
-
-            <!-- Mobile menu button -->
-            <button (click)="mobileOpen.set(!mobileOpen())"
-                    class="md:hidden p-2 rounded-lg text-stone-600 hover:bg-stone-100">
-              @if (mobileOpen()) {
-                <app-icon name="X" [size]="20" />
-              } @else {
-                <app-icon name="Menu" [size]="20" />
-              }
-            </button>
+            <a [routerLink]="['/preview', currentProjectId()]"
+               class="px-3 py-1.5 text-sm rounded-lg text-white font-medium transition-colors btn-primary"
+               style="background:#5c4a1e">
+              Preview
+            </a>
           </div>
-        </div>
-
-        <!-- Mobile menu -->
-        @if (mobileOpen()) {
-          <div class="md:hidden pb-3 border-t border-stone-100 pt-2">
-            @for (link of navLinks; track link.to) {
-              <a [routerLink]="link.to"
-                 (click)="mobileOpen.set(false)"
-                 [class]="'flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors ' + (isActive(link.to) ? 'text-brand-600 bg-brand-50' : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100')">
-                <app-icon [name]="link.icon" [size]="16" />
-                {{ link.label }}
-              </a>
-            }
-          </div>
+        } @else {
+          <button
+            class="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold shrink-0 transition-colors btn-primary"
+            style="background:#5c4a1e"
+            (click)="newProject.emit()">
+            <app-icon name="Plus" [size]="14" />
+            New Project
+          </button>
         }
+
       </div>
-    </nav>
-    <div class="h-16"></div>
+    </header>
   `,
 })
 export class NavbarComponent {
-  @Output() cartOpen = new EventEmitter<void>();
-  cart = inject(CartService);
+  @Output() newProject = new EventEmitter<void>();
+
   private router = inject(Router);
+  private projectService = inject(ProjectService);
 
-  scrolled = signal(false);
-  mobileOpen = signal(false);
-
-  navLinks = [
-    { to: '/', label: 'Home', icon: 'Home' },
-    { to: '/categories', label: 'Browse', icon: 'Grid3X3' },
-    { to: '/cart', label: 'My Quote', icon: 'FileText' },
-    { to: '/builder', label: 'Quick Builder', icon: 'Calculator' },
-  ];
+  currentUrl = signal(this.router.url);
 
   constructor() {
     this.router.events.pipe(
       filter(e => e instanceof NavigationEnd)
-    ).subscribe(() => {
-      this.mobileOpen.set(false);
+    ).subscribe((e: any) => {
+      this.currentUrl.set((e as NavigationEnd).urlAfterRedirects ?? (e as NavigationEnd).url);
     });
   }
 
-  @HostListener('window:scroll')
-  onScroll() {
-    this.scrolled.set(window.scrollY > 10);
+  isActive(path: string): boolean {
+    return this.currentUrl().startsWith(path);
   }
 
-  isActive(to: string): boolean {
-    if (to === '/') return this.router.url === '/';
-    return this.router.url.startsWith(to);
+  isBuilder(): boolean {
+    return this.currentUrl().startsWith('/builder');
   }
 
-  emitCartOpen() {
-    this.cartOpen.emit();
+  isPreview(): boolean {
+    return this.currentUrl().startsWith('/preview');
+  }
+
+  isBuilderOrPreview(): boolean {
+    return this.isBuilder() || this.isPreview();
+  }
+
+  currentProjectId(): string {
+    const parts = this.currentUrl().split('/');
+    return parts[2] ?? '';
+  }
+
+  saveProject(): void {
+    const id = this.currentProjectId();
+    if (id) {
+      const project = this.projectService.getProject(id);
+      if (project) {
+        this.projectService.updateProject(id, { ...project });
+      }
+    }
   }
 }

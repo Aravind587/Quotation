@@ -19,6 +19,15 @@ module.exports = {
           900: '#63381b',
           950: '#341b0b',
         },
+        olive: {
+          100: '#f2ead9',
+          700: '#7d6530',
+          800: '#6e5924',
+          900: '#5c4a1e',
+        },
+        cream: {
+          DEFAULT: '#f5f0e8',
+        },
       },
       fontFamily: {
         sans: ['Inter', 'system-ui', 'sans-serif'],

@@ -36,7 +36,9 @@ export class CartService {
 
   constructor() {
     this._loadFromStorage();
-    // Persist to localStorage on every change
+    // Persist to localStorage on every change.
+    // allowSignalWrites: true is set so this effect remains safe if signal writes
+    // are ever introduced in the callback (e.g. error recovery).
     effect(() => {
       const state: Partial<CartState> = {
         items:                 this._items(),
@@ -50,7 +52,7 @@ export class CartService {
         quotationDate:         this._quotationDate(),
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    });
+    }, { allowSignalWrites: true });
   }
 
   // ── Actions ───────────────────────────────────────────────────────

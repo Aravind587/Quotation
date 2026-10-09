@@ -1,53 +1,38 @@
-Angular Migration Build Result
-==============================
-Date: 2026-10-08 09:17:39
-Status: SUCCESS
-Build command: ng build
-Output: dist/quotation-ng/browser/
+Build completed successfully — zero errors.
 
-Files generated:
-- index.html (18325 bytes)
-- main-*.js (entry point)
-- styles-*.css (31240 bytes, includes Tailwind CSS)
-- polyfills-*.js
-- Multiple lazy-loaded route chunks
+Run: npx ng build
+Date: 2026-10-09
+Result: SUCCESS (exit 0)
 
-Key components migrated:
-- NavbarComponent (sticky, scroll-aware)
-- CartDrawerComponent (slide-over panel)
-- FloatingCartBarComponent (fixed bottom bar)
-- CategoryCardComponent
-- ProductCardComponent
-- QualityTierSelectorComponent
-- DimensionInputComponent
-- AddonSelectorComponent
-- PricePreviewBarComponent
-- QuotationSummaryComponent
-- CustomerDetailsFormComponent
+Output location: D:\Projects\Quotation\dist\quotation-ng
 
-Pages:
-- HomeComponent (/)
-- CategoriesListComponent (/categories)
-- CategoryComponent (/categories/:categoryId)
-- ProductConfigComponent (/configure/:productId)
-- CartComponent (/cart)
-- QuotationComponent (/quotation)
-- QuoteBuilderComponent (/builder)
+Initial chunk files:
+  chunk-R3UONMPU.js       148.51 kB
+  chunk-DJEMBJGT.js        67.81 kB
+  styles-KHNNDO6R.css      38.41 kB
+  polyfills-FFHMD2TL.js    33.71 kB
+  main-AXE7DGOS.js          5.05 kB
 
-Services:
-- CartService (Signal-based, localStorage-persisted)
-- PricingService
-- ExportService (PDF + XLSX)
+Lazy chunks (page components):
+  preview-page-component   15.08 kB
+  builder-page-component   14.59 kB
+  projects-page-component   7.84 kB
+  settings-page-component   6.55 kB
 
-Features:
-- TailwindCSS v3 via PostCSS
-- Angular Signals + computed()
-- Lazy-loaded routes (loadComponent)
-- withComponentInputBinding() for route params as @Input
-- Inline SVG icons (no icon library dependency)
-- JSON data imported directly (resolveJsonModule: true)
-- PDF export via jsPDF + html2canvas
-- XLSX export via xlsx library
+Warnings (pre-existing, not blocking):
+- NG8102: nullish coalescing on non-nullable in preview page (safe, cosmetic)
+- CommonJS/ESM optimization bailout warnings from canvg (used by jsPDF, pre-existing)
+- CommonJS warning from html2canvas and dompurify (pre-existing)
 
-Build warnings (non-blocking):
-- NG8107: Optional chain used where not needed (warnings only, no impact)
+Files modified/created in this build:
+1. tailwind.config.js — added olive color scale + cream color
+2. src/app/models/index.ts — added ClientInfo, RoomItem, Room, Project, ProjectStatus, ProjectTier
+3. src/app/services/project.service.ts — NEW: signal-based project state with localStorage
+4. src/app/services/settings.service.ts — NEW: signal-based settings with localStorage
+5. src/app/components/navbar/navbar.component.ts — redesigned: IQ logo, nav tabs, context buttons
+6. src/app/app.component.ts — simplified: navbar + router-outlet only
+7. src/app/app.routes.ts — new routes: /projects, /builder/:id, /preview/:id, /settings
+8. src/app/pages/projects/projects-page.component.ts — NEW: project grid + new project modal
+9. src/app/pages/builder/builder-page.component.ts — NEW: 3-panel layout (rooms / products / totals)
+10. src/app/pages/preview/preview-page.component.ts — NEW: printable quotation document
+11. src/app/pages/settings/settings-page.component.ts — NEW: company settings form

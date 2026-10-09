@@ -1,0 +1,504 @@
+import { Component, inject, signal, computed, OnInit } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { IconComponent } from '../../shared/icon.component';
+import { ProjectService } from '../../services/project.service';
+import { PricingService } from '../../services/pricing.service';
+import { SettingsService } from '../../services/settings.service';
+import { Project, Room, RoomItem, ProjectTier, Product, QualityTier } from '../../models';
+import productsData from '../../data/products.json';
+import qualityTiersData from '../../data/qualityTiers.json';
+
+const ROOM_CATEGORY_MAP: Record<string, string> = {
+  'Living Room':     'living',
+  'Master Bedroom':  'bedroom',
+  'Kids Bedroom':    'bedroom',
+  'Kitchen':         'kitchen',
+  'Bathroom':        'bathroom',
+  'Wardrobe':        'wardrobe',
+  'Flooring':        'flooring',
+};
+
+function getRoomCategory(roomName: string): string {
+  return ROOM_CATEGORY_MAP[roomName] ?? roomName.toLowerCase();
+}
+
+@Component({
+  selector: 'app-builder-page',
+  standalone: true,
+  imports: [CommonModule, FormsModule, IconComponent],
+  styles: [`
+    .btn-olive { background: #5c4a1e; color: white; }
+    .btn-olive:hover { background: #6e5924; }
+    .toggle-track {
+      width: 36px; height: 20px; border-radius: 10px;
+      display: inline-flex; align-items: center;
+      cursor: pointer; transition: background 0.2s;
+    }
+    .toggle-track.on { background: #16a34a; }
+    .toggle-track.off { background: #d6d3d1; }
+    .toggle-thumb {
+      width: 16px; height: 16px; border-radius: 50%;
+      background: white; transition: transform 0.2s;
+      flex-shrink: 0; margin: 2px;
+    }
+    .toggle-track.on .toggle-thumb { transform: translateX(16px); }
+  `],
+  template: `
+    <div class="flex overflow-hidden" style="height:calc(100vh - 56px)">
+
+      <!-- LEFT SIDEBAR: Rooms -->
+      <aside class="w-48 flex-shrink-0 bg-white border-r border-stone-200 flex flex-col overflow-hidden">
+        <div class="px-3 pt-4 pb-2">
+          <span class="text-xs font-semibold uppercase tracking-widest text-stone-400">Rooms</span>
+        </div>
+
+        <div class="flex-1 overflow-y-auto">
+          @for (room of project()?.rooms ?? []; track room.id) {
+            @if (editingRoomId() === room.id) {
+              <div class="px-2 py-1">
+                <input
+                  class="w-full border border-stone-300 rounded px-2 py-1 text-xs focus:outline-none"
+                  [value]="room.name"
+                  (blur)="saveRoomName($event, room.id)"
+                  (keydown.enter)="saveRoomName($event, room.id)"
+                  autofocus />
+              </div>
+            } @else {
+              <button
+                [class]="'w-full text-left px-3 py-2.5 text-sm flex items-center justify-between transition-colors group ' +
+                  (selectedRoomId() === room.id
+                    ? 'bg-stone-100 font-semibold text-stone-900 border-l-2'
+                    : 'text-stone-600 hover:bg-stone-50')"
+                [style]="selectedRoomId() === room.id ? 'border-left-color:#5c4a1e' : ''"
+                (click)="selectRoom(room.id)">
+                <span class="truncate">{{ room.name }}</span>
+                <span class="opacity-0 group-hover:opacity-100 text-stone-400 ml-1"
+                      (click)="startRenameRoom($event, room.id)">
+                  <app-icon name="Edit2" [size]="10" />
+                </span>
+              </button>
+            }
+          }
+        </div>
+
+        <div class="border-t border-stone-100 p-3">
+          <button
+            class="text-sm font-medium w-full text-left transition-colors"
+            style="color:#5c4a1e"
+            (click)="addRoom()">
+            + Add room
+          </button>
+        </div>
+      </aside>
+
+      <!-- CENTER PANEL: Products -->
+      <main class="flex-1 overflow-y-auto p-6" style="background:#f5f0e8">
+
+        @if (selectedRoom()) {
+          <div>
+            <h2 class="text-xl font-bold text-stone-800">{{ selectedRoom()!.name }}</h2>
+            <p class="text-stone-500 text-sm mt-0.5">
+              {{ selectedRoomItemCount() }} of {{ roomProducts().length }} items selected
+            </p>
+
+            <!-- Tier tabs -->
+            <div class="flex gap-1 mt-4 mb-5">
+              @for (tier of tiers; track tier) {
+                <button
+                  [class]="'px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ' +
+                    (selectedTier() === tier ? 'text-white' : 'text-stone-600 hover:bg-stone-200')"
+                  [style]="selectedTier() === tier ? 'background:#5c4a1e' : 'background:transparent'"
+                  (click)="selectedTier.set(tier)">
+                  {{ tier }}
+                </button>
+              }
+            </div>
+
+            <!-- Product list -->
+            <div class="space-y-2">
+              @for (product of roomProducts(); track product.id) {
+                <div class="bg-white rounded-xl p-4 flex items-start gap-3 border border-stone-100 shadow-sm">
+
+                  <!-- Toggle -->
+                  <button
+                    class="shrink-0 mt-0.5"
+                    [attr.aria-checked]="isItemSelected(product.id)"
+                    role="switch"
+                    (click)="toggleItem(product)">
+                    <span [class]="'toggle-track ' + (isItemSelected(product.id) ? 'on' : 'off')">
+                      <span class="toggle-thumb"></span>
+                    </span>
+                  </button>
+
+                  <!-- Thumbnail placeholder -->
+                  <div class="w-10 h-10 rounded-lg bg-stone-100 shrink-0 flex items-center justify-center text-stone-300 overflow-hidden">
+                    @if (product.images && product.images.length > 0) {
+                      <img [src]="product.images[0]" [alt]="product.name" class="w-full h-full object-cover" />
+                    } @else {
+                      <app-icon name="Package" [size]="18" />
+                    }
+                  </div>
+
+                  <!-- Info -->
+                  <div class="flex-1 min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="text-sm font-medium text-stone-800">{{ product.name }}</span>
+                      <span [class]="tierBadgeClass(selectedTier())">{{ selectedTier() }}</span>
+                    </div>
+                    <p class="text-xs text-stone-400 mt-0.5">{{ getMaterialSpec(product.id, selectedTier()) }}</p>
+                    <p class="text-xs text-stone-400 mt-0.5">
+                      {{ getRate(product.id, selectedTier()) }}
+                      <span class="text-stone-300"> / {{ unitLabel(product) }}</span>
+                    </p>
+                  </div>
+
+                  <!-- Dimension inputs (shown when toggled on) -->
+                  @if (isItemSelected(product.id)) {
+                    <div class="shrink-0">
+                      @if (product.unitType === 'per_sqft') {
+                        <div class="flex items-center gap-1 text-xs">
+                          <input type="number" min="1"
+                                 class="w-14 border border-stone-200 rounded px-1.5 py-1 text-xs focus:outline-none text-center"
+                                 [value]="getItemDimension(product.id, 'length')"
+                                 (change)="updateItemDimension(product, 'length', +$any($event.target).value)"
+                                 placeholder="L" />
+                          <span class="text-stone-300">×</span>
+                          <input type="number" min="1"
+                                 class="w-14 border border-stone-200 rounded px-1.5 py-1 text-xs focus:outline-none text-center"
+                                 [value]="getItemDimension(product.id, 'width')"
+                                 (change)="updateItemDimension(product, 'width', +$any($event.target).value)"
+                                 placeholder="W" />
+                          <span class="text-stone-400">ft</span>
+                        </div>
+                      } @else if (product.unitType === 'per_rft') {
+                        <input type="number" min="1"
+                               class="w-16 border border-stone-200 rounded px-1.5 py-1 text-xs focus:outline-none text-center"
+                               [value]="getItemDimension(product.id, 'length')"
+                               (change)="updateItemDimension(product, 'length', +$any($event.target).value)"
+                               placeholder="rft" />
+                      } @else {
+                        <input type="number" min="1"
+                               class="w-16 border border-stone-200 rounded px-1.5 py-1 text-xs focus:outline-none text-center"
+                               [value]="getItemQty(product.id)"
+                               (change)="updateItemQty(product, +$any($event.target).value)"
+                               placeholder="qty" />
+                      }
+                    </div>
+                  }
+
+                </div>
+              }
+
+              @if (roomProducts().length === 0) {
+                <div class="text-center py-10 text-stone-400 text-sm">
+                  No products available for this room.
+                </div>
+              }
+            </div>
+
+            <button class="mt-4 text-sm font-medium transition-colors"
+                    style="color:#5c4a1e">
+              + Add Custom Product to {{ selectedRoom()!.name }}
+            </button>
+          </div>
+        } @else {
+          <div class="flex items-center justify-center h-full text-stone-400 text-sm">
+            Select a room from the left panel
+          </div>
+        }
+      </main>
+
+      <!-- RIGHT PANEL: Quotation Total -->
+      <aside class="w-72 flex-shrink-0 bg-stone-900 text-white flex flex-col overflow-y-auto">
+        <div class="p-5 flex-1">
+
+          <p class="text-xs uppercase tracking-widest text-stone-400 font-medium">Quotation Total</p>
+          <p class="text-4xl font-bold mt-1">{{ formatCurrency(totalAmount()) }}</p>
+          <p class="text-xs text-stone-400 mt-0.5">excl. GST &amp; discount</p>
+
+          <div class="border-t border-stone-700 my-4"></div>
+
+          <!-- Room breakdown -->
+          @for (room of project()?.rooms ?? []; track room.id) {
+            <div class="flex items-center justify-between py-1.5">
+              <span class="text-sm text-stone-300 truncate max-w-[60%]">{{ room.name }}</span>
+              <span class="text-sm text-stone-300">
+                @if (roomAmount(room) > 0) {
+                  {{ formatCurrency(roomAmount(room)) }}
+                } @else {
+                  —
+                }
+              </span>
+            </div>
+          }
+
+          <div class="border-t border-stone-700 my-4"></div>
+
+          <!-- Subtotal / GST / Grand Total -->
+          <div class="space-y-2">
+            <div class="flex justify-between text-sm text-stone-400">
+              <span>Subtotal</span>
+              <span>{{ formatCurrency(totalAmount()) }}</span>
+            </div>
+            <div class="flex justify-between text-sm text-stone-400">
+              <span>GST (18%)</span>
+              <span>{{ formatCurrency(totalAmount() * 0.18) }}</span>
+            </div>
+            <div class="flex justify-between text-sm font-bold text-white pt-2 border-t border-stone-700">
+              <span>Grand Total</span>
+              <span>{{ formatCurrency(totalAmount() * 1.18) }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom actions -->
+        <div class="p-5 border-t border-stone-700">
+          <button
+            class="w-full py-2.5 rounded-lg text-sm font-semibold text-white transition-colors btn-olive mb-3"
+            style="background:#5c4a1e"
+            (click)="goToPreview()">
+            Preview &amp; Download
+          </button>
+          <button
+            class="w-full text-center text-xs text-stone-400 underline hover:text-stone-300 transition-colors">
+            Client Details
+          </button>
+        </div>
+      </aside>
+
+    </div>
+  `,
+})
+export class BuilderPageComponent implements OnInit {
+  private route = inject(ActivatedRoute);
+  private router = inject(Router);
+  projectService = inject(ProjectService);
+  private pricingService = inject(PricingService);
+  private settingsService = inject(SettingsService);
+
+  readonly products = productsData as Product[];
+  readonly qualityTiers = qualityTiersData as QualityTier[];
+
+  projectId = signal<string>('');
+  selectedRoomId = signal<string | null>(null);
+  selectedTier = signal<ProjectTier>('Standard');
+  editingRoomId = signal<string | null>(null);
+
+  tiers: ProjectTier[] = ['Economy', 'Standard', 'Premium', 'Luxury'];
+
+  project = computed(() => this.projectService.getProject(this.projectId()));
+
+  selectedRoom = computed((): Room | undefined => {
+    const p = this.project();
+    if (!p) return undefined;
+    return p.rooms.find(r => r.id === this.selectedRoomId()) ?? p.rooms[0];
+  });
+
+  roomProducts = computed((): Product[] => {
+    const room = this.selectedRoom();
+    if (!room) return [];
+    const category = getRoomCategory(room.name);
+    return this.products.filter(p => p.categoryId === category);
+  });
+
+  selectedRoomItemCount = computed((): number => {
+    const room = this.selectedRoom();
+    if (!room) return 0;
+    return room.selectedItems.filter(
+      item => item.tier === this.selectedTier()
+    ).length;
+  });
+
+  totalAmount = computed((): number => {
+    const p = this.project();
+    if (!p) return 0;
+    let total = 0;
+    for (const room of p.rooms) {
+      total += this._calcRoomAmount(room);
+    }
+    return total;
+  });
+
+  ngOnInit(): void {
+    this.route.params.subscribe(params => {
+      const id = params['projectId'];
+      if (id) {
+        this.projectId.set(id);
+        const p = this.project();
+        if (p?.rooms.length) {
+          this.selectedRoomId.set(p.rooms[0].id);
+        }
+      }
+    });
+  }
+
+  selectRoom(roomId: string): void {
+    this.selectedRoomId.set(roomId);
+    this.editingRoomId.set(null);
+  }
+
+  addRoom(): void {
+    const id = this.projectId();
+    if (!id) return;
+    const room = this.projectService.addRoom(id, 'New Room');
+    this.selectedRoomId.set(room.id);
+    this.editingRoomId.set(room.id);
+  }
+
+  startRenameRoom(event: Event, roomId: string): void {
+    event.stopPropagation();
+    this.editingRoomId.set(roomId);
+  }
+
+  saveRoomName(event: Event, roomId: string): void {
+    const value = (event.target as HTMLInputElement).value.trim();
+    if (value) {
+      this.projectService.updateRoom(this.projectId(), roomId, { name: value });
+    }
+    this.editingRoomId.set(null);
+  }
+
+  isItemSelected(productId: string): boolean {
+    const room = this.selectedRoom();
+    if (!room) return false;
+    return room.selectedItems.some(
+      i => i.productId === productId && i.tier === this.selectedTier()
+    );
+  }
+
+  toggleItem(product: Product): void {
+    const room = this.selectedRoom();
+    if (!room) return;
+
+    const productEntry = this.products.find(p => p.id === product.id);
+    const dims = productEntry?.defaultDimensions ?? { length: 1, width: 1 };
+
+    const item: RoomItem = {
+      productId: product.id,
+      tier: this.selectedTier(),
+      dimensions: { length: dims.length, width: dims.width },
+      quantity: 1,
+      selectedAddonIds: [],
+    };
+    this.projectService.toggleItem(this.projectId(), room.id, item);
+  }
+
+  getItemDimension(productId: string, axis: 'length' | 'width'): number {
+    const room = this.selectedRoom();
+    if (!room) return 0;
+    const item = room.selectedItems.find(
+      i => i.productId === productId && i.tier === this.selectedTier()
+    );
+    return item?.dimensions[axis] ?? 0;
+  }
+
+  updateItemDimension(product: Product, axis: 'length' | 'width', value: number): void {
+    const room = this.selectedRoom();
+    if (!room) return;
+    const p = this.project();
+    if (!p) return;
+
+    const rooms = p.rooms.map(r => {
+      if (r.id !== room.id) return r;
+      const selectedItems = r.selectedItems.map(item => {
+        if (item.productId === product.id && item.tier === this.selectedTier()) {
+          return {
+            ...item,
+            dimensions: { ...item.dimensions, [axis]: value },
+          };
+        }
+        return item;
+      });
+      return { ...r, selectedItems };
+    });
+    this.projectService.updateProject(this.projectId(), { rooms });
+  }
+
+  getItemQty(productId: string): number {
+    const room = this.selectedRoom();
+    if (!room) return 1;
+    const item = room.selectedItems.find(
+      i => i.productId === productId && i.tier === this.selectedTier()
+    );
+    return item?.quantity ?? 1;
+  }
+
+  updateItemQty(product: Product, value: number): void {
+    const room = this.selectedRoom();
+    if (!room) return;
+    const p = this.project();
+    if (!p) return;
+
+    const rooms = p.rooms.map(r => {
+      if (r.id !== room.id) return r;
+      const selectedItems = r.selectedItems.map(item => {
+        if (item.productId === product.id && item.tier === this.selectedTier()) {
+          return { ...item, quantity: value };
+        }
+        return item;
+      });
+      return { ...r, selectedItems };
+    });
+    this.projectService.updateProject(this.projectId(), { rooms });
+  }
+
+  getMaterialSpec(productId: string, tier: ProjectTier): string {
+    const qt = this.qualityTiers.find(
+      qt => qt.productId === productId && qt.tierName === tier
+    );
+    return qt?.materialSpec ?? '';
+  }
+
+  getRate(productId: string, tier: ProjectTier): string {
+    const qt = this.qualityTiers.find(
+      qt => qt.productId === productId && qt.tierName === tier
+    );
+    if (!qt) return '—';
+    return `₹${qt.ratePerUnit.toLocaleString('en-IN')}`;
+  }
+
+  tierBadgeClass(tier: ProjectTier): string {
+    const map: Record<string, string> = {
+      Economy:  'bg-green-100 text-green-700 text-xs px-1.5 py-0.5 rounded-full',
+      Standard: 'bg-blue-100 text-blue-700 text-xs px-1.5 py-0.5 rounded-full',
+      Premium:  'bg-purple-100 text-purple-700 text-xs px-1.5 py-0.5 rounded-full',
+      Luxury:   'bg-amber-100 text-amber-700 text-xs px-1.5 py-0.5 rounded-full',
+    };
+    return map[tier] ?? map['Standard'];
+  }
+
+  unitLabel(product: Product): string {
+    return this.pricingService.unitLabel(product);
+  }
+
+  roomAmount(room: Room): number {
+    return this._calcRoomAmount(room);
+  }
+
+  private _calcRoomAmount(room: Room): number {
+    if (!room.selectedItems.length) return 0;
+    let total = 0;
+    for (const item of room.selectedItems) {
+      const product = this.products.find(p => p.id === item.productId);
+      const qt = this.qualityTiers.find(
+        qt => qt.productId === item.productId && qt.tierName === item.tier
+      );
+      if (!product || !qt) continue;
+      const result = this.pricingService.calcLineItem(
+        product, qt, item.dimensions, item.quantity, []
+      );
+      total += result.lineTotal;
+    }
+    return total;
+  }
+
+  formatCurrency(amount: number): string {
+    return this.pricingService.formatCurrency(amount);
+  }
+
+  goToPreview(): void {
+    this.router.navigate(['/preview', this.projectId()]);
+  }
+}

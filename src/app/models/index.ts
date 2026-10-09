@@ -141,3 +141,40 @@ export interface CartState {
   quotationNumber: string | null;
   quotationDate: string | null;
 }
+
+// ── Project management models ─────────────────────────────────────────────────
+
+export interface ClientInfo {
+  name: string;
+  phone: string;
+  email: string;
+  address: string;
+}
+
+export interface RoomItem {
+  productId: string;
+  tier: 'Economy' | 'Standard' | 'Premium' | 'Luxury';
+  dimensions: { length: number; width: number };
+  quantity: number;
+  selectedAddonIds: string[];
+  customPrice?: number;
+}
+
+export interface Room {
+  id: string;
+  name: string;
+  selectedItems: RoomItem[];
+}
+
+export type ProjectStatus = 'Draft' | 'Sent' | 'Approved';
+export type ProjectTier   = 'Economy' | 'Standard' | 'Premium' | 'Luxury';
+
+export interface Project {
+  id: string;
+  name: string;
+  tier: ProjectTier;
+  rooms: Room[];
+  client?: ClientInfo;
+  status: ProjectStatus;
+  createdAt: string;
+}
