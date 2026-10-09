@@ -12,6 +12,8 @@ export class SettingsService {
 
   constructor() {
     this._loadFromStorage();
+    // effect is registered after _loadFromStorage() so it captures the already-loaded state,
+    // not the initial default value
     effect(() => {
       const data = this._settings();
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));

@@ -10,16 +10,6 @@ import { Project, ProjectStatus, ProjectTier, Product, QualityTier } from '../..
 import productsData from '../../data/products.json';
 import qualityTiersData from '../../data/qualityTiers.json';
 
-const ROOM_CATEGORY_MAP: Record<string, string> = {
-  'Living Room':    'living',
-  'Master Bedroom': 'bedroom',
-  'Kids Bedroom':   'bedroom',
-  'Kitchen':        'kitchen',
-  'Bathroom':       'bathroom',
-  'Wardrobe':       'wardrobe',
-  'Flooring':       'flooring',
-};
-
 @Component({
   selector: 'app-preview-page',
   standalone: true,
@@ -216,16 +206,16 @@ const ROOM_CATEGORY_MAP: Record<string, string> = {
               <span>{{ formatCurrency(subtotal()) }}</span>
             </div>
             <div class="flex justify-between text-xs text-stone-600">
-              <span>CGST (9%)</span>
-              <span>{{ formatCurrency(subtotal() * 0.09) }}</span>
+              <span>CGST ({{ settings().gstPercent / 2 }}%)</span>
+              <span>{{ formatCurrency(subtotal() * (settings().gstPercent / 2 / 100)) }}</span>
             </div>
             <div class="flex justify-between text-xs text-stone-600">
-              <span>SGST (9%)</span>
-              <span>{{ formatCurrency(subtotal() * 0.09) }}</span>
+              <span>SGST ({{ settings().gstPercent / 2 }}%)</span>
+              <span>{{ formatCurrency(subtotal() * (settings().gstPercent / 2 / 100)) }}</span>
             </div>
             <div class="flex justify-between font-bold text-stone-900 text-sm border-t border-stone-300 pt-2">
               <span>GRAND TOTAL</span>
-              <span>{{ formatCurrency(subtotal() * 1.18) }}</span>
+              <span>{{ formatCurrency(subtotal() * (1 + settings().gstPercent / 100)) }}</span>
             </div>
           </div>
         </div>

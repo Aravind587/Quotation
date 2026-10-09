@@ -7,22 +7,9 @@ import { ProjectService } from '../../services/project.service';
 import { PricingService } from '../../services/pricing.service';
 import { SettingsService } from '../../services/settings.service';
 import { Project, Room, RoomItem, ProjectTier, Product, QualityTier } from '../../models';
+import { ROOM_CATEGORY_MAP, getRoomCategory } from '../../shared/room-category-map';
 import productsData from '../../data/products.json';
 import qualityTiersData from '../../data/qualityTiers.json';
-
-const ROOM_CATEGORY_MAP: Record<string, string> = {
-  'Living Room':     'living',
-  'Master Bedroom':  'bedroom',
-  'Kids Bedroom':    'bedroom',
-  'Kitchen':         'kitchen',
-  'Bathroom':        'bathroom',
-  'Wardrobe':        'wardrobe',
-  'Flooring':        'flooring',
-};
-
-function getRoomCategory(roomName: string): string {
-  return ROOM_CATEGORY_MAP[roomName] ?? roomName.toLowerCase();
-}
 
 @Component({
   selector: 'app-builder-page',
@@ -306,9 +293,8 @@ export class BuilderPageComponent implements OnInit {
   selectedRoomItemCount = computed((): number => {
     const room = this.selectedRoom();
     if (!room) return 0;
-    return room.selectedItems.filter(
-      item => item.tier === this.selectedTier()
-    ).length;
+    // Count all selected items regardless of tier to avoid undercounting
+    return room.selectedItems.length;
   });
 
   totalAmount = computed((): number => {

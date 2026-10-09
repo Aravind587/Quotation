@@ -26,6 +26,7 @@ export class ProjectService {
 
   constructor() {
     this._loadFromStorage();
+    // effect is registered after _loadFromStorage() so it captures the already-loaded state
     effect(() => {
       const data = this._projects();
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));

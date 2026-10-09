@@ -79,6 +79,18 @@ import { filter } from 'rxjs/operators';
               Preview
             </a>
           </div>
+        } @else if (isPreview()) {
+          <div class="flex items-center gap-2 shrink-0">
+            <a [routerLink]="['/builder', currentProjectId()]"
+               class="px-3 py-1.5 text-sm border border-stone-300 rounded-lg text-stone-700 hover:bg-stone-50 transition-colors font-medium">
+              ← Back to Builder
+            </a>
+            <button class="px-3 py-1.5 text-sm rounded-lg text-white font-medium transition-colors btn-primary"
+                    style="background:#5c4a1e"
+                    (click)="printPDF()">
+              Print / PDF
+            </button>
+          </div>
         } @else {
           <button
             class="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold shrink-0 transition-colors btn-primary"
@@ -138,5 +150,9 @@ export class NavbarComponent {
         this.projectService.updateProject(id, { ...project });
       }
     }
+  }
+
+  printPDF(): void {
+    window.print();
   }
 }

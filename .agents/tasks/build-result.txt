@@ -1,38 +1,42 @@
-Build completed successfully — zero errors.
+BUILD RESULT — Review Fixes (Iteration 2)
+==========================================
+Date: 2025-07-28
+Status: SUCCESS (zero errors)
 
-Run: npx ng build
-Date: 2026-10-09
-Result: SUCCESS (exit 0)
+Changes made to address review.json findings:
 
-Output location: D:\Projects\Quotation\dist\quotation-ng
+1. [BLOCKING]  navbar-preview-right-button  — Added @else if (isPreview()) branch in
+   NavbarComponent right-side section. Preview route now shows "← Back to Builder"
+   and "Print / PDF" buttons instead of the "New Project" button.
+   File: src/app/components/navbar/navbar.component.ts
 
-Initial chunk files:
-  chunk-R3UONMPU.js       148.51 kB
-  chunk-DJEMBJGT.js        67.81 kB
-  styles-KHNNDO6R.css      38.41 kB
-  polyfills-FFHMD2TL.js    33.71 kB
-  main-AXE7DGOS.js          5.05 kB
+2. [NON-BLOCKING] effect-load-ordering — Added clarifying comment in both ProjectService
+   and SettingsService constructors confirming effect() is registered after
+   _loadFromStorage() (which is synchronous), so the effect captures the already-loaded
+   state on first CD cycle.
+   Files: src/app/services/project.service.ts, src/app/services/settings.service.ts
 
-Lazy chunks (page components):
-  preview-page-component   15.08 kB
-  builder-page-component   14.59 kB
-  projects-page-component   7.84 kB
-  settings-page-component   6.55 kB
+3. [NON-BLOCKING] selected-room-item-count — Changed selectedRoomItemCount computed in
+   BuilderPageComponent to count ALL selected items in a room (across all tiers), not
+   just items matching the currently selected tier.
+   File: src/app/pages/builder/builder-page.component.ts
 
-Warnings (pre-existing, not blocking):
-- NG8102: nullish coalescing on non-nullable in preview page (safe, cosmetic)
-- CommonJS/ESM optimization bailout warnings from canvg (used by jsPDF, pre-existing)
-- CommonJS warning from html2canvas and dompurify (pre-existing)
+4. [NON-BLOCKING] gst-hardcoded-preview — Replaced hardcoded 9%/9% CGST/SGST values
+   with settings().gstPercent / 2 so the preview document reflects the user's configured
+   GST rate. Grand Total also updated to use settings().gstPercent / 100.
+   File: src/app/pages/preview/preview-page.component.ts
 
-Files modified/created in this build:
-1. tailwind.config.js — added olive color scale + cream color
-2. src/app/models/index.ts — added ClientInfo, RoomItem, Room, Project, ProjectStatus, ProjectTier
-3. src/app/services/project.service.ts — NEW: signal-based project state with localStorage
-4. src/app/services/settings.service.ts — NEW: signal-based settings with localStorage
-5. src/app/components/navbar/navbar.component.ts — redesigned: IQ logo, nav tabs, context buttons
-6. src/app/app.component.ts — simplified: navbar + router-outlet only
-7. src/app/app.routes.ts — new routes: /projects, /builder/:id, /preview/:id, /settings
-8. src/app/pages/projects/projects-page.component.ts — NEW: project grid + new project modal
-9. src/app/pages/builder/builder-page.component.ts — NEW: 3-panel layout (rooms / products / totals)
-10. src/app/pages/preview/preview-page.component.ts — NEW: printable quotation document
-11. src/app/pages/settings/settings-page.component.ts — NEW: company settings form
+5. [NON-BLOCKING] room-category-map-duplicated — Extracted ROOM_CATEGORY_MAP and
+   getRoomCategory() to src/app/shared/room-category-map.ts. Builder page now imports
+   from shared. Preview page had the constant defined but unused — removed the duplicate
+   definition.
+   Files: src/app/shared/room-category-map.ts (new),
+          src/app/pages/builder/builder-page.component.ts,
+          src/app/pages/preview/preview-page.component.ts
+
+Build output:
+  Initial total: 295.18 kB (79.67 kB transferred)
+  Lazy chunks: 4 page components + xlsx/jspdf/html2canvas
+  Output: D:\Projects\Quotation\dist\quotation-ng
+  Warnings: 1 nullish-coalescing lint + pre-existing canvg/jspdf CommonJS warnings
+  Errors: 0
