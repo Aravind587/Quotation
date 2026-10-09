@@ -53,12 +53,14 @@ import qualityTiersData from '../../data/qualityTiers.json';
         <div class="w-px h-5 bg-stone-300"></div>
 
         <!-- WhatsApp -->
-        <button class="px-3 py-1.5 text-xs font-medium rounded-lg text-white bg-green-600 hover:bg-green-700 transition-colors">
+        <button class="px-3 py-1.5 text-xs font-medium rounded-lg text-white bg-green-600 hover:bg-green-700 transition-colors"
+                (click)="shareWhatsApp()">
           WhatsApp
         </button>
 
         <!-- Email -->
-        <button class="px-3 py-1.5 text-xs font-medium rounded-lg text-white bg-blue-600 hover:bg-blue-700 transition-colors">
+        <button class="px-3 py-1.5 text-xs font-medium rounded-lg text-white bg-blue-600 hover:bg-blue-700 transition-colors"
+                (click)="shareEmail()">
           Email
         </button>
 
@@ -102,14 +104,15 @@ import qualityTiersData from '../../data/qualityTiers.json';
 
           <!-- Quotation badge -->
           <div class="text-right">
-            <div class="border-2 border-stone-800 rounded-lg px-4 py-2 inline-block mb-2">
+            <div class="border-2 border-stone-800 rounded-lg px-4 py-2 inline-block mb-1">
               <p class="text-xs font-bold uppercase tracking-widest text-stone-800">
                 {{ project()?.status === 'Approved' ? 'INVOICE' : 'QUOTATION' }}
               </p>
-              @if (project()?.status === 'Draft') {
-                <p class="text-xs text-stone-500">DRAFT</p>
-              }
+              <p class="text-xs text-stone-500 uppercase tracking-wide">
+                {{ project()?.status ?? 'Draft' }}
+              </p>
             </div>
+            <p class="text-xs font-semibold text-stone-700 mb-1">{{ quotationNumber() }}</p>
             <p class="text-xs text-stone-500">Date: {{ today() }}</p>
             <p class="text-xs text-stone-500">Valid until: {{ validUntil() }}</p>
             <span [class]="tierBadgeClass(project()?.tier ?? 'Standard')">
@@ -253,6 +256,7 @@ export class PreviewPageComponent implements OnInit {
 
   projectId = signal<string>('');
   statuses: ProjectStatus[] = ['Draft', 'Sent', 'Approved'];
+  quotationNumber = signal<string>('');
 
   project = computed(() => this.projectService.getProject(this.projectId()));
   settings = computed(() => this.settingsService.settings());
@@ -272,7 +276,24 @@ export class PreviewPageComponent implements OnInit {
   ngOnInit(): void {
     this.route.params.subscribe(params => {
       const id = params['projectId'];
-      if (id) this.projectId.set(id);
+      if (id) {
+        this.projectId.set(id);
+        const p = this.project();
+        if (p) {
+          if (p.quotationNumber) {
+            this.quotationNumber.set(p.quotationNumber);
+          } else {
+            const today = new Date();
+            const yyyymmdd = today.getFullYear().toString()
+              + String(today.getMonth() + 1).padStart(2, '0')
+              + String(today.getDate()).padStart(2, '0');
+            const rand = String(Math.floor(Math.random() * 10000)).padStart(4, '0');
+            const num = `IQ-${yyyymmdd}-${rand}`;
+            this.quotationNumber.set(num);
+            this.projectService.updateProject(id, { quotationNumber: num });
+          }
+        }
+      }
     });
   }
 
@@ -281,6 +302,23 @@ export class PreviewPageComponent implements OnInit {
     if (id) {
       this.projectService.updateProject(id, { status });
     }
+  }
+
+  shareWhatsApp(): void {
+    const p = this.project();
+    const s = this.settingsService.settings();
+    const grandTotal = this.subtotal() * (1 + s.gstPercent / 100);
+    const text = `Quotation from ${s.companyName} for "${p?.name ?? ''}" - Total: ₹${Math.round(grandTotal).toLocaleString('en-IN')} - Ref: ${this.quotationNumber()}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+  }
+
+  shareEmail(): void {
+    const p = this.project();
+    const s = this.settingsService.settings();
+    const grandTotal = this.subtotal() * (1 + s.gstPercent / 100);
+    const subject = `Quotation from ${s.companyName} for ${p?.name ?? ''}`;
+    const body = `Dear Client,\n\nPlease find the interior design quotation for "${p?.name ?? ''}".\n\nTier: ${p?.tier ?? ''}\nRef: ${this.quotationNumber()}\nTotal: ₹${Math.round(grandTotal).toLocaleString('en-IN')}\n\nRegards,\n${s.companyName}`;
+    window.open(`mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`);
   }
 
   goBack(): void {

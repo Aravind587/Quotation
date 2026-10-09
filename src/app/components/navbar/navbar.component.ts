@@ -1,8 +1,9 @@
-import { Component, inject, signal, Output, EventEmitter } from '@angular/core';
+import { Component, inject, signal, computed, Output, EventEmitter } from '@angular/core';
 import { RouterLink, Router, NavigationEnd } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { IconComponent } from '../../shared/icon.component';
 import { ProjectService } from '../../services/project.service';
+import { UiStateService } from '../../services/ui-state.service';
 import { filter } from 'rxjs/operators';
 
 @Component({
@@ -73,6 +74,19 @@ import { filter } from 'rxjs/operators';
                     (click)="saveProject()">
               Save
             </button>
+
+            <!-- Add Client button -->
+            <button
+              class="relative px-3 py-1.5 text-sm border border-stone-300 rounded-lg text-stone-700 hover:bg-stone-50 transition-colors font-medium flex items-center gap-1.5"
+              (click)="uiState.openClientPanel()"
+              title="Add Client">
+              <app-icon name="User" [size]="14" />
+              <span>Client</span>
+              @if (currentProject()?.client?.name) {
+                <span class="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-green-500"></span>
+              }
+            </button>
+
             <a [routerLink]="['/preview', currentProjectId()]"
                class="px-3 py-1.5 text-sm rounded-lg text-white font-medium transition-colors btn-primary"
                style="background:#5c4a1e">
@@ -80,14 +94,47 @@ import { filter } from 'rxjs/operators';
             </a>
           </div>
         } @else if (isPreview()) {
-          <div class="flex items-center gap-2 shrink-0">
+          <div class="flex items-center gap-2 shrink-0 flex-wrap">
             <a [routerLink]="['/builder', currentProjectId()]"
                class="px-3 py-1.5 text-sm border border-stone-300 rounded-lg text-stone-700 hover:bg-stone-50 transition-colors font-medium">
-              ← Back to Builder
+              ← Builder
             </a>
-            <button class="px-3 py-1.5 text-sm rounded-lg text-white font-medium transition-colors btn-primary"
-                    style="background:#5c4a1e"
-                    (click)="printPDF()">
+
+            <div class="w-px h-5 bg-stone-300 hidden sm:block"></div>
+
+            <!-- Status pills -->
+            @for (s of statuses; track s) {
+              <button
+                [class]="'px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ' +
+                  (currentProject()?.status === s
+                    ? 'bg-stone-900 text-white border-transparent'
+                    : 'border-stone-300 text-stone-600 hover:bg-stone-100')"
+                (click)="setProjectStatus(s)">
+                {{ s }}
+              </button>
+            }
+
+            <div class="w-px h-5 bg-stone-300 hidden sm:block"></div>
+
+            <!-- WhatsApp -->
+            <button
+              class="px-3 py-1.5 text-xs font-medium rounded-lg text-white bg-green-600 hover:bg-green-700 transition-colors"
+              (click)="shareWhatsApp()">
+              WhatsApp
+            </button>
+
+            <!-- Email -->
+            <button
+              class="px-3 py-1.5 text-xs font-medium rounded-lg text-white bg-blue-600 hover:bg-blue-700 transition-colors"
+              (click)="shareEmail()">
+              Email
+            </button>
+
+            <!-- Print / PDF -->
+            <button
+              class="px-3 py-1.5 text-xs font-medium rounded-lg text-white transition-colors btn-primary"
+              style="background:#5c4a1e"
+              (click)="printPDF()">
               Print / PDF
             </button>
           </div>
@@ -110,8 +157,16 @@ export class NavbarComponent {
 
   private router = inject(Router);
   private projectService = inject(ProjectService);
+  uiState = inject(UiStateService);
 
   currentUrl = signal(this.router.url);
+
+  statuses: Array<'Draft' | 'Sent' | 'Approved'> = ['Draft', 'Sent', 'Approved'];
+
+  currentProject = computed(() => {
+    const id = this.currentProjectId();
+    return id ? this.projectService.getProject(id) : undefined;
+  });
 
   constructor() {
     this.router.events.pipe(
@@ -150,6 +205,26 @@ export class NavbarComponent {
         this.projectService.updateProject(id, { ...project });
       }
     }
+  }
+
+  setProjectStatus(status: 'Draft' | 'Sent' | 'Approved'): void {
+    const id = this.currentProjectId();
+    if (id) this.projectService.updateProject(id, { status });
+  }
+
+  shareWhatsApp(): void {
+    const p = this.currentProject();
+    if (!p) return;
+    const text = `Quotation for ${p.name} (${p.tier} tier) - Ref: ${p.quotationNumber ?? 'Draft'}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+  }
+
+  shareEmail(): void {
+    const p = this.currentProject();
+    if (!p) return;
+    const subject = `Quotation for ${p.name}`;
+    const body = `Dear Client,\n\nPlease find your interior quotation for "${p.name}" (${p.tier} tier).\n\nRef: ${p.quotationNumber ?? 'Draft'}\n\nRegards,\nInteriorCraft Studio`;
+    window.open(`mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`);
   }
 
   printPDF(): void {

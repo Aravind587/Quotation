@@ -4,7 +4,10 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { IconComponent } from '../../shared/icon.component';
 import { ProjectService } from '../../services/project.service';
-import { Project, ProjectTier } from '../../models';
+import { PricingService } from '../../services/pricing.service';
+import { Project, ProjectTier, Product, QualityTier } from '../../models';
+import productsData from '../../data/products.json';
+import qualityTiersData from '../../data/qualityTiers.json';
 
 @Component({
   selector: 'app-projects-page',
@@ -26,6 +29,25 @@ import { Project, ProjectTier } from '../../models';
       <!-- Grid -->
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 mt-6">
 
+        <!-- Empty state -->
+        @if (projectService.projects().length === 0) {
+          <div class="col-span-full flex flex-col items-center justify-center py-16 text-center">
+            <div class="w-16 h-16 rounded-2xl flex items-center justify-center mb-4"
+                 style="background:#f5f0e8">
+              <app-icon name="Briefcase" [size]="32" style="color:#5c4a1e" />
+            </div>
+            <p class="text-stone-700 font-semibold text-lg mb-1">No projects yet</p>
+            <p class="text-stone-400 text-sm mb-5">Create your first interior quotation project to get started.</p>
+            <button
+              class="flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold text-white transition-colors"
+              style="background:#5c4a1e"
+              (click)="showModal.set(true)">
+              <app-icon name="Plus" [size]="14" />
+              New Project
+            </button>
+          </div>
+        }
+
         <!-- Existing project cards -->
         @for (project of projectService.projects(); track project.id) {
           <div class="bg-white rounded-xl p-5 card-border shadow-card flex flex-col gap-3">
@@ -42,7 +64,7 @@ import { Project, ProjectTier } from '../../models';
               <span>/</span>
               <span>{{ totalItems(project) }} ITEMS</span>
               <span>/</span>
-              <span>—</span>
+              <span>{{ formatCurrency(projectTotal(project)) }}</span>
             </div>
 
             <!-- Date -->
@@ -169,7 +191,11 @@ import { Project, ProjectTier } from '../../models';
 })
 export class ProjectsPageComponent {
   projectService = inject(ProjectService);
+  private pricingService = inject(PricingService);
   private router = inject(Router);
+
+  private readonly allProducts = productsData as Product[];
+  private readonly allQualityTiers = qualityTiersData as QualityTier[];
 
   showModal = signal(false);
   deleteTarget = signal<Project | null>(null);
@@ -191,6 +217,28 @@ export class ProjectsPageComponent {
 
   totalItems(project: Project): number {
     return project.rooms.reduce((sum, r) => sum + r.selectedItems.length, 0);
+  }
+
+  projectTotal(project: Project): number {
+    let total = 0;
+    for (const room of project.rooms) {
+      for (const item of room.selectedItems) {
+        const product = this.allProducts.find(p => p.id === item.productId);
+        const qt = this.allQualityTiers.find(
+          qt => qt.productId === item.productId && qt.tierName === item.tier
+        );
+        if (!product || !qt) continue;
+        const result = this.pricingService.calcLineItem(
+          product, qt, item.dimensions, item.quantity, []
+        );
+        total += result.lineTotal;
+      }
+    }
+    return total;
+  }
+
+  formatCurrency(amount: number): string {
+    return this.pricingService.formatCurrency(amount);
   }
 
   formatDate(iso: string): string {

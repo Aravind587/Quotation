@@ -6,8 +6,9 @@ import { IconComponent } from '../../shared/icon.component';
 import { ProjectService } from '../../services/project.service';
 import { PricingService } from '../../services/pricing.service';
 import { SettingsService } from '../../services/settings.service';
+import { UiStateService } from '../../services/ui-state.service';
 import { Project, Room, RoomItem, ProjectTier, Product, QualityTier } from '../../models';
-import { ROOM_CATEGORY_MAP, getRoomCategory } from '../../shared/room-category-map';
+import { getRoomCategory } from '../../shared/room-category-map';
 import productsData from '../../data/products.json';
 import qualityTiersData from '../../data/qualityTiers.json';
 
@@ -97,7 +98,7 @@ import qualityTiersData from '../../data/qualityTiers.json';
                   [class]="'px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ' +
                     (selectedTier() === tier ? 'text-white' : 'text-stone-600 hover:bg-stone-200')"
                   [style]="selectedTier() === tier ? 'background:#5c4a1e' : 'background:transparent'"
-                  (click)="selectedTier.set(tier)">
+                  (click)="selectTier(tier)">
                   {{ tier }}
                 </button>
               }
@@ -230,12 +231,23 @@ import qualityTiersData from '../../data/qualityTiers.json';
               <span>{{ formatCurrency(totalAmount()) }}</span>
             </div>
             <div class="flex justify-between text-sm text-stone-400">
-              <span>GST (18%)</span>
-              <span>{{ formatCurrency(totalAmount() * 0.18) }}</span>
+              <span>GST ({{ settingsService.settings().gstPercent }}%)</span>
+              <span>{{ formatCurrency(totalAmount() * settingsService.settings().gstPercent / 100) }}</span>
             </div>
             <div class="flex justify-between text-sm font-bold text-white pt-2 border-t border-stone-700">
               <span>Grand Total</span>
-              <span>{{ formatCurrency(totalAmount() * 1.18) }}</span>
+              <span>{{ formatCurrency(totalAmount() * (1 + settingsService.settings().gstPercent / 100)) }}</span>
+            </div>
+
+            <!-- Client summary -->
+            <div class="mt-3 pt-3 border-t border-stone-700">
+              @if (project()?.client?.name) {
+                <p class="text-xs text-stone-300">
+                  Client: <span class="text-white font-medium">{{ project()!.client!.name }}</span>
+                </p>
+              } @else {
+                <p class="text-xs text-stone-500 italic">No client added</p>
+              }
             </div>
           </div>
         </div>
@@ -249,11 +261,71 @@ import qualityTiersData from '../../data/qualityTiers.json';
             Preview &amp; Download
           </button>
           <button
-            class="w-full text-center text-xs text-stone-400 underline hover:text-stone-300 transition-colors">
+            class="w-full text-center text-xs text-stone-400 underline hover:text-stone-300 transition-colors"
+            (click)="openClientPanel()">
             Client Details
           </button>
         </div>
       </aside>
+
+      <!-- Client Details Slide-over -->
+      @if (uiState.clientPanelOpen()) {
+        <!-- Backdrop -->
+        <div class="fixed inset-0 bg-black/40 z-40" (click)="uiState.closeClientPanel()"></div>
+
+        <!-- Drawer -->
+        <div class="fixed right-0 top-0 h-full w-80 bg-white shadow-2xl z-50 flex flex-col">
+          <div class="flex items-center justify-between px-5 py-4 border-b border-stone-200">
+            <h3 class="font-semibold text-stone-800">Client Details</h3>
+            <button (click)="uiState.closeClientPanel()"
+                    class="text-stone-400 hover:text-stone-700 transition-colors">
+              <app-icon name="X" [size]="18" />
+            </button>
+          </div>
+
+          <div class="flex-1 overflow-y-auto p-5 space-y-4">
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wide text-stone-500 mb-1">
+                Client Name <span class="text-red-500">*</span>
+              </label>
+              <input type="text" [(ngModel)]="clientName"
+                     class="w-full border border-stone-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-stone-400"
+                     placeholder="e.g. Rahul Sharma" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wide text-stone-500 mb-1">Phone</label>
+              <input type="tel" [(ngModel)]="clientPhone"
+                     class="w-full border border-stone-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-stone-400"
+                     placeholder="+91 98765 43210" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wide text-stone-500 mb-1">Email</label>
+              <input type="email" [(ngModel)]="clientEmail"
+                     class="w-full border border-stone-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-stone-400"
+                     placeholder="client@example.com" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wide text-stone-500 mb-1">Address</label>
+              <textarea [(ngModel)]="clientAddress" rows="3"
+                        class="w-full border border-stone-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-stone-400 resize-none"
+                        placeholder="Flat / Street / City"></textarea>
+            </div>
+          </div>
+
+          <div class="p-5 border-t border-stone-200 flex gap-3">
+            <button (click)="uiState.closeClientPanel()"
+                    class="flex-1 py-2 rounded-lg border border-stone-200 text-stone-700 text-sm font-medium hover:bg-stone-50">
+              Cancel
+            </button>
+            <button (click)="saveClient()"
+                    [disabled]="!clientName.trim()"
+                    class="flex-1 py-2 rounded-lg text-sm font-semibold text-white transition-colors disabled:opacity-40"
+                    style="background:#5c4a1e">
+              Save
+            </button>
+          </div>
+        </div>
+      }
 
     </div>
   `,
@@ -263,7 +335,8 @@ export class BuilderPageComponent implements OnInit {
   private router = inject(Router);
   projectService = inject(ProjectService);
   private pricingService = inject(PricingService);
-  private settingsService = inject(SettingsService);
+  settingsService = inject(SettingsService);
+  uiState = inject(UiStateService);
 
   readonly products = productsData as Product[];
   readonly qualityTiers = qualityTiersData as QualityTier[];
@@ -272,6 +345,12 @@ export class BuilderPageComponent implements OnInit {
   selectedRoomId = signal<string | null>(null);
   selectedTier = signal<ProjectTier>('Standard');
   editingRoomId = signal<string | null>(null);
+
+  // Client form fields (transient, not persisted until Save)
+  clientName  = '';
+  clientPhone = '';
+  clientEmail = '';
+  clientAddress = '';
 
   tiers: ProjectTier[] = ['Economy', 'Standard', 'Premium', 'Luxury'];
 
@@ -313,11 +392,41 @@ export class BuilderPageComponent implements OnInit {
       if (id) {
         this.projectId.set(id);
         const p = this.project();
-        if (p?.rooms.length) {
-          this.selectedRoomId.set(p.rooms[0].id);
+        if (p) {
+          this.selectedTier.set(p.tier);
+          if (p.rooms.length) {
+            this.selectedRoomId.set(p.rooms[0].id);
+          }
         }
       }
     });
+  }
+
+  selectTier(tier: ProjectTier): void {
+    this.selectedTier.set(tier);
+    this.projectService.updateProject(this.projectId(), { tier });
+  }
+
+  openClientPanel(): void {
+    const c = this.project()?.client;
+    this.clientName    = c?.name    ?? '';
+    this.clientPhone   = c?.phone   ?? '';
+    this.clientEmail   = c?.email   ?? '';
+    this.clientAddress = c?.address ?? '';
+    this.uiState.openClientPanel();
+  }
+
+  saveClient(): void {
+    if (!this.clientName.trim()) return;
+    this.projectService.updateProject(this.projectId(), {
+      client: {
+        name:    this.clientName.trim(),
+        phone:   this.clientPhone.trim(),
+        email:   this.clientEmail.trim(),
+        address: this.clientAddress.trim(),
+      }
+    });
+    this.uiState.closeClientPanel();
   }
 
   selectRoom(roomId: string): void {

@@ -177,4 +177,5 @@ export interface Project {
   client?: ClientInfo;
   status: ProjectStatus;
   createdAt: string;
+  quotationNumber?: string;
 }
