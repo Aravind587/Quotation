@@ -55,15 +55,22 @@ import qualityTiersData from '../../data/qualityTiers.json';
               </div>
             } @else {
               <button
-                [class]="'w-full text-left px-3 py-2.5 text-sm flex items-center justify-between transition-colors group ' +
+                [class]="'w-full text-left px-3 py-2 text-sm flex items-center justify-between transition-colors group ' +
                   (selectedRoomId() === room.id
                     ? 'bg-stone-100 font-semibold text-stone-900 border-l-2'
                     : 'text-stone-600 hover:bg-stone-50')"
                 [style]="selectedRoomId() === room.id ? 'border-left-color:#5c4a1e' : ''"
                 (click)="selectRoom(room.id)">
-                <span class="truncate">{{ room.name }}</span>
-                <span class="opacity-0 group-hover:opacity-100 text-stone-400 ml-1"
-                      (click)="startRenameRoom($event, room.id)">
+                <div class="flex flex-col min-w-0">
+                  <span class="truncate">{{room.name}}</span>
+                  @if (room.dimensions?.length && room.dimensions?.width) {
+                    <span class="text-xs text-stone-400 font-normal">
+                      {{room.dimensions!.length}}×{{room.dimensions!.width}} ft
+                    </span>
+                  }
+                </div>
+                <span class="opacity-0 group-hover:opacity-100 text-stone-400 ml-1 shrink-0"
+                      (click)="openRoomEditPanel($event, room.id)">
                   <app-icon name="Edit2" [size]="10" />
                 </span>
               </button>
@@ -327,6 +334,79 @@ import qualityTiersData from '../../data/qualityTiers.json';
         </div>
       }
 
+      <!-- Room Edit Panel -->
+      @if (roomEditPanelOpen()) {
+        <!-- Backdrop -->
+        <div class="fixed inset-0 bg-black/40 z-40" (click)="closeRoomEditPanel()"></div>
+
+        <!-- Drawer -->
+        <div class="fixed left-0 top-0 h-full w-80 bg-white shadow-2xl z-50 flex flex-col">
+          <div class="flex items-center justify-between px-5 py-4 border-b border-stone-200">
+            <h3 class="font-semibold text-stone-800">Edit Room</h3>
+            <button (click)="closeRoomEditPanel()"
+                    class="text-stone-400 hover:text-stone-700 transition-colors">
+              <app-icon name="X" [size]="18" />
+            </button>
+          </div>
+
+          <div class="flex-1 overflow-y-auto p-5 space-y-4">
+            <!-- Room Name -->
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wide text-stone-500 mb-1">Room Name</label>
+              <input type="text" [(ngModel)]="editRoomName"
+                     class="w-full border border-stone-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-stone-400"
+                     placeholder="e.g. Living Room" />
+            </div>
+
+            <!-- Dimensions -->
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wide text-stone-500 mb-2">Room Dimensions</label>
+              <div class="flex gap-3">
+                <div class="flex-1">
+                  <label class="block text-xs text-stone-400 mb-1">Length (ft)</label>
+                  <input type="number" min="0" [(ngModel)]="editRoomLength"
+                         (ngModelChange)="onDimensionChange()"
+                         class="w-full border border-stone-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-stone-400"
+                         placeholder="0" />
+                </div>
+                <div class="flex-1">
+                  <label class="block text-xs text-stone-400 mb-1">Width (ft)</label>
+                  <input type="number" min="0" [(ngModel)]="editRoomWidth"
+                         (ngModelChange)="onDimensionChange()"
+                         class="w-full border border-stone-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-stone-400"
+                         placeholder="0" />
+                </div>
+              </div>
+            </div>
+
+            <!-- LED Rope Length -->
+            <div>
+              <label class="block text-xs font-semibold uppercase tracking-wide text-stone-500 mb-1">LED Rope Length (ft)</label>
+              @if (editRoomLength > 0 && editRoomWidth > 0) {
+                <p class="text-xs text-stone-400 mb-1">
+                  Auto-calculated perimeter: {{2 * (editRoomLength + editRoomWidth)}} ft
+                </p>
+              }
+              <input type="number" min="0" [(ngModel)]="editLedRopeLength"
+                     class="w-full border border-stone-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-stone-400"
+                     [placeholder]="editRoomLength > 0 && editRoomWidth > 0 ? '' + 2 * (editRoomLength + editRoomWidth) : '54'" />
+            </div>
+          </div>
+
+          <div class="p-5 border-t border-stone-200 flex gap-3">
+            <button (click)="closeRoomEditPanel()"
+                    class="flex-1 py-2 rounded-lg border border-stone-200 text-stone-700 text-sm font-medium hover:bg-stone-50">
+              Cancel
+            </button>
+            <button (click)="saveRoomEdit()"
+                    class="flex-1 py-2 rounded-lg text-sm font-semibold text-white transition-colors"
+                    style="background:#5c4a1e">
+              Save &amp; Apply
+            </button>
+          </div>
+        </div>
+      }
+
     </div>
   `,
 })
@@ -345,6 +425,16 @@ export class BuilderPageComponent implements OnInit {
   selectedRoomId = signal<string | null>(null);
   selectedTier = signal<ProjectTier>('Standard');
   editingRoomId = signal<string | null>(null);
+
+  // Room edit panel state
+  roomEditPanelOpen = signal<boolean>(false);
+  editingRoomIdForPanel = signal<string | null>(null);
+
+  // Room edit form fields
+  editRoomName = '';
+  editRoomLength = 0;
+  editRoomWidth = 0;
+  editLedRopeLength = 0;
 
   // Client form fields (transient, not persisted until Save)
   clientName  = '';
@@ -366,7 +456,15 @@ export class BuilderPageComponent implements OnInit {
     const room = this.selectedRoom();
     if (!room) return [];
     const category = getRoomCategory(room.name);
-    return this.products.filter(p => p.categoryId === category);
+    const categoryProducts = this.products.filter(p => p.categoryId === category);
+    // Always show false ceiling and LED rope for every room
+    const alwaysShown = this.products.filter(
+      p => p.id === 'false-ceiling' || p.id === 'led-rope-light'
+    );
+    // Merge: category products + always-shown, deduplicating by id
+    const seen = new Set(categoryProducts.map(p => p.id));
+    const extras = alwaysShown.filter(p => !seen.has(p.id));
+    return [...categoryProducts, ...extras];
   });
 
   selectedRoomItemCount = computed((): number => {
@@ -591,6 +689,112 @@ export class BuilderPageComponent implements OnInit {
 
   formatCurrency(amount: number): string {
     return this.pricingService.formatCurrency(amount);
+  }
+
+  openRoomEditPanel(event: Event, roomId: string): void {
+    event.stopPropagation();
+    const room = this.project()?.rooms.find(r => r.id === roomId);
+    if (!room) return;
+    this.editingRoomIdForPanel.set(roomId);
+    this.editRoomName = room.name;
+    this.editRoomLength = room.dimensions?.length ?? 0;
+    this.editRoomWidth = room.dimensions?.width ?? 0;
+    this.editLedRopeLength = room.ledRopeLength ??
+      (room.dimensions ? 2 * ((room.dimensions.length ?? 0) + (room.dimensions.width ?? 0)) : 0);
+    this.roomEditPanelOpen.set(true);
+  }
+
+  closeRoomEditPanel(): void {
+    this.roomEditPanelOpen.set(false);
+    this.editingRoomIdForPanel.set(null);
+  }
+
+  onDimensionChange(): void {
+    // Auto-fill LED rope length when user changes dimensions
+    if (this.editRoomLength > 0 && this.editRoomWidth > 0) {
+      const perimeter = 2 * (this.editRoomLength + this.editRoomWidth);
+      this.editLedRopeLength = perimeter;
+    }
+  }
+
+  saveRoomEdit(): void {
+    const roomId = this.editingRoomIdForPanel();
+    const projectId = this.projectId();
+    if (!roomId || !projectId) return;
+
+    const name = this.editRoomName.trim();
+    const length = this.editRoomLength;
+    const width = this.editRoomWidth;
+    const ledRope = this.editLedRopeLength > 0
+      ? this.editLedRopeLength
+      : (length > 0 && width > 0 ? 2 * (length + width) : 0);
+
+    // Save name and dimensions
+    const updates: Partial<Room> = {
+      ...(name ? { name } : {}),
+      dimensions: (length > 0 && width > 0) ? { length, width } : undefined,
+      ledRopeLength: ledRope > 0 ? ledRope : undefined,
+    };
+    this.projectService.updateRoom(projectId, roomId, updates);
+
+    // Auto-apply false ceiling and LED rope light
+    const updatedProject = this.projectService.getProject(projectId);
+    const updatedRoom = updatedProject?.rooms.find(r => r.id === roomId);
+    if (updatedRoom) {
+      this.autoApplyFalseCeiling(updatedRoom, projectId);
+    }
+
+    this.closeRoomEditPanel();
+  }
+
+  private autoApplyFalseCeiling(room: Room, projectId: string): void {
+    const length = room.dimensions?.length ?? 0;
+    const width = room.dimensions?.width ?? 0;
+    const ledRope = room.ledRopeLength ?? 0;
+    const tier = this.selectedTier();
+
+    let selectedItems = [...room.selectedItems];
+
+    if (length > 0 && width > 0) {
+      // Add or update false ceiling
+      const fcIndex = selectedItems.findIndex(i => i.productId === 'false-ceiling');
+      const fcItem: RoomItem = {
+        productId: 'false-ceiling',
+        tier,
+        dimensions: { length, width },
+        quantity: 1,
+        selectedAddonIds: [],
+      };
+      if (fcIndex >= 0) {
+        selectedItems[fcIndex] = { ...selectedItems[fcIndex], dimensions: { length, width }, tier };
+      } else {
+        selectedItems = [...selectedItems, fcItem];
+      }
+
+      // Add or update LED rope light
+      if (ledRope > 0) {
+        const lrlIndex = selectedItems.findIndex(i => i.productId === 'led-rope-light');
+        const lrlItem: RoomItem = {
+          productId: 'led-rope-light',
+          tier,
+          dimensions: { length: ledRope, width: 1 },
+          quantity: 1,
+          selectedAddonIds: [],
+        };
+        if (lrlIndex >= 0) {
+          selectedItems[lrlIndex] = { ...selectedItems[lrlIndex], dimensions: { length: ledRope, width: 1 }, tier };
+        } else {
+          selectedItems = [...selectedItems, lrlItem];
+        }
+      }
+    } else {
+      // Dimensions cleared — remove auto-added items
+      selectedItems = selectedItems.filter(
+        i => i.productId !== 'false-ceiling' && i.productId !== 'led-rope-light'
+      );
+    }
+
+    this.projectService.updateRoom(projectId, room.id, { selectedItems });
   }
 
   goToPreview(): void {

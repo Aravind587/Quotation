@@ -186,5 +186,18 @@
     "defaultDimensions": { "length": 12, "width": 10 },
     "dimensionLabels": { "length": "Room Length (ft)", "width": "Room Width (ft)" },
     "tags": []
+  },
+  {
+    "id": "led-rope-light",
+    "categoryId": "living",
+    "name": "LED Rope Light",
+    "description": "LED cove/rope light strip for false ceiling perimeter. Includes driver and installation.",
+    "images": [],
+    "unitType": "per_rft",
+    "requiresDimensions": true,
+    "dimensionType": "running_feet",
+    "defaultDimensions": { "length": 40, "width": 1 },
+    "dimensionLabels": { "length": "Rope Length (ft)", "width": "" },
+    "tags": []
   }
 ]

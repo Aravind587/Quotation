@@ -164,6 +164,9 @@ export interface Room {
   id: string;
   name: string;
   selectedItems: RoomItem[];
+  // Room dimensions for auto false ceiling / LED rope calculation
+  dimensions?: { length: number; width: number };
+  ledRopeLength?: number;
 }
 
 export type ProjectStatus = 'Draft' | 'Sent' | 'Approved';

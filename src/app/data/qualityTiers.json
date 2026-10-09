@@ -67,5 +67,10 @@
   { "id": "flooring-laminate-eco",  "productId": "flooring-laminate", "tierName": "Economy",  "ratePerUnit": 60,   "materialSpec": "8mm AC3 laminate, standard foam underlay, click-lock system" },
   { "id": "flooring-laminate-std",  "productId": "flooring-laminate", "tierName": "Standard", "ratePerUnit": 95,   "materialSpec": "10mm AC4 laminate, IXPE underlay with moisture barrier" },
   { "id": "flooring-laminate-prem", "productId": "flooring-laminate", "tierName": "Premium",  "ratePerUnit": 145,  "materialSpec": "12mm AC5 laminate with attached underlay, deep emboss texture" },
-  { "id": "flooring-laminate-lux",  "productId": "flooring-laminate", "tierName": "Luxury",   "ratePerUnit": 220,  "materialSpec": "Engineered hardwood 15mm, natural wood veneer, floating or nail-down install" }
+  { "id": "flooring-laminate-lux",  "productId": "flooring-laminate", "tierName": "Luxury",   "ratePerUnit": 220,  "materialSpec": "Engineered hardwood 15mm, natural wood veneer, floating or nail-down install" },
+
+  { "id": "led-rope-eco",  "productId": "led-rope-light", "tierName": "Economy",  "ratePerUnit": 45,  "materialSpec": "Basic LED strip, standard driver, single colour" },
+  { "id": "led-rope-std",  "productId": "led-rope-light", "tierName": "Standard", "ratePerUnit": 75,  "materialSpec": "SMD LED strip, constant voltage driver, warm/cool white" },
+  { "id": "led-rope-prem", "productId": "led-rope-light", "tierName": "Premium",  "ratePerUnit": 110, "materialSpec": "High-density SMD LED, dimmable driver, RGB+warm white" },
+  { "id": "led-rope-lux",  "productId": "led-rope-light", "tierName": "Luxury",   "ratePerUnit": 160, "materialSpec": "RGBW LED strip, smart wifi driver, app-controlled, premium diffuser channel" }
 ]
