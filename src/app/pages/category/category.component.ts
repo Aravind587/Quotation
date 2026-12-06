@@ -8,36 +8,41 @@ import categoriesData from '../../data/categories.json';
 import productsData from '../../data/products.json';
 import { Category, Product } from '../../models';
 
+const GRADIENT_MAP: Record<string, string> = {
+  'from-orange-400 to-red-500':   'from-orange-400 to-red-500',
+  'from-purple-400 to-indigo-500':'from-purple-400 to-indigo-500',
+  'from-teal-400 to-cyan-500':    'from-teal-400 to-cyan-500',
+  'from-pink-400 to-rose-500':    'from-pink-400 to-rose-500',
+  'from-blue-400 to-sky-500':     'from-blue-400 to-sky-500',
+  'from-amber-400 to-yellow-500': 'from-amber-400 to-yellow-500',
+};
+
 @Component({
   selector: 'app-category',
   standalone: true,
   imports: [RouterLink, CommonModule, FormsModule, ProductCardComponent, IconComponent],
   template: `
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-      <!-- Back -->
-      <a routerLink="/categories" class="btn-ghost mb-6 inline-flex">
-        <app-icon name="ArrowLeft" [size]="16" />
-        All Categories
-      </a>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
 
       @if (category()) {
-        <!-- Category header -->
-        <div class="flex items-center gap-4 mb-8">
-          <div [class]="'w-16 h-16 rounded-2xl bg-gradient-to-br ' + category()!.gradient + ' flex items-center justify-center text-white shadow-md'">
-            <app-icon [name]="category()!.icon" [size]="32" />
-          </div>
-          <div>
-            <h1 class="section-title">{{ category()!.name }}</h1>
-            <p class="text-stone-500 mt-1">{{ category()!.description }}</p>
-          </div>
+        <!-- Breadcrumb -->
+        <button (click)="goBack()" class="btn-ghost mb-6 text-stone-500 hover:text-stone-700">
+          <app-icon name="ChevronLeft" [size]="16" /> All Categories
+        </button>
+
+        <!-- Header -->
+        <div class="mb-8">
+          <h1 class="section-title mb-2">{{ category()!.name }}</h1>
+          <p class="text-stone-500 text-lg">{{ category()!.description }}</p>
         </div>
 
         <!-- Search -->
         @if (categoryProducts().length > 4) {
           <div class="relative mb-6 max-w-sm">
             <app-icon name="Search" [size]="16" class="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
-            <input type="text" class="input-field pl-9"
-                   placeholder="Search products..."
+            <input type="text"
+                   class="input-field pl-9"
+                   placeholder="Search products…"
                    [value]="search()"
                    (input)="search.set($any($event).target.value)" />
           </div>
@@ -45,21 +50,22 @@ import { Category, Product } from '../../models';
 
         <!-- Products grid -->
         @if (filtered().length > 0) {
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             @for (product of filtered(); track product.id) {
               <app-product-card [product]="product" />
             }
           </div>
         } @else {
-          <div class="text-center py-16 text-stone-500">
-            <app-icon name="Search" [size]="40" class="mx-auto mb-3 opacity-30" />
-            <p>No products match "{{ search() }}"</p>
+          <div class="text-center py-16 text-stone-400">
+            <p class="text-lg font-medium">No products found</p>
+            <button (click)="search.set('')" class="mt-4 btn-ghost">Clear search</button>
           </div>
         }
+
       } @else {
-        <div class="text-center py-20 text-stone-500">
-          <p>Category not found.</p>
-          <a routerLink="/categories" class="btn-primary mt-4 inline-flex">Browse All Categories</a>
+        <div class="max-w-7xl mx-auto px-4 py-16 text-center">
+          <h2 class="font-display text-2xl font-bold text-stone-800 mb-3">Category not found</h2>
+          <a routerLink="/categories" class="btn-primary inline-flex">Browse All Categories</a>
         </div>
       }
     </div>
@@ -85,4 +91,8 @@ export class CategoryComponent {
       p.name.toLowerCase().includes(q) || p.description.toLowerCase().includes(q)
     );
   });
+
+  goBack() {
+    history.back();
+  }
 }

@@ -8,7 +8,7 @@ import { NavbarComponent } from './components/navbar/navbar.component';
   imports: [RouterOutlet, NavbarComponent],
   template: `
     <app-navbar />
-    <main style="background:#f5f0e8; min-height: calc(100vh - 56px);">
+    <main style="background:#f5f0e8; min-height: 100vh;">
       <router-outlet />
     </main>
   `,

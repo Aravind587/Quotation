@@ -1,36 +1,44 @@
-import { Component, Input, Output, EventEmitter } from '@angular/core';
+import { Component, Input, Output, EventEmitter, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { Addon } from '../../models';
+import { IconComponent } from '../../shared/icon.component';
 import { PricingService } from '../../services/pricing.service';
-import { inject } from '@angular/core';
+import { Addon } from '../../models';
 
 @Component({
   selector: 'app-addon-selector',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, IconComponent],
   template: `
-    @if (filteredAddons.length > 0) {
+    @if (relevant.length > 0) {
       <div class="space-y-2">
-        @for (addon of filteredAddons; track addon.id) {
-          <label [class]="'flex items-start gap-3 p-3 rounded-xl border-2 cursor-pointer transition-all ' + (isSelected(addon.id) ? 'border-brand-400 bg-brand-50' : 'border-stone-200 bg-white hover:border-stone-300')">
-            <input type="checkbox"
-                   class="mt-0.5 rounded accent-brand-500"
-                   [checked]="isSelected(addon.id)"
-                   (change)="toggle(addon.id)" />
+        @for (addon of relevant; track addon.id) {
+          <button type="button"
+                  (click)="toggle(addon)"
+                  [class]="'w-full flex items-center gap-3 p-3 rounded-xl border-2 text-left transition-all duration-150 ' +
+                    (isSelected(addon) ? 'border-brand-400 bg-brand-50' : 'border-stone-200 bg-white hover:border-stone-300')"
+                  [attr.aria-pressed]="isSelected(addon)">
+
+            <div [class]="'w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-colors ' +
+                          (isSelected(addon) ? 'bg-brand-500 border-brand-500' : 'border-stone-300')">
+              @if (isSelected(addon)) {
+                <app-icon name="Check" [size]="11" class="text-white" />
+              }
+            </div>
+
             <div class="flex-1 min-w-0">
-              <div class="flex items-center justify-between gap-2">
-                <span class="font-medium text-stone-800 text-sm">{{ addon.name }}</span>
-                <span class="font-bold text-brand-600 text-sm whitespace-nowrap">
-                  +{{ pricing.formatCurrency(addon.price) }}
-                </span>
-              </div>
+              <p class="text-sm font-semibold text-stone-800">{{ addon.name }}</p>
               <p class="text-xs text-stone-500 mt-0.5 leading-relaxed">{{ addon.description }}</p>
             </div>
-          </label>
+
+            <div class="shrink-0 text-right">
+              <p class="text-sm font-bold text-stone-800">
+                + {{ pricing.formatCurrency(addon.price) }}
+              </p>
+              <p class="text-xs text-stone-400">flat</p>
+            </div>
+          </button>
         }
       </div>
-    } @else {
-      <p class="text-stone-500 text-sm">No add-ons available for this product.</p>
     }
   `,
 })
@@ -42,19 +50,21 @@ export class AddonSelectorComponent {
 
   pricing = inject(PricingService);
 
-  get filteredAddons(): Addon[] {
-    if (!this.categoryId) return this.addons;
-    return this.addons.filter(a => a.applicableCategories.includes(this.categoryId));
+  get relevant(): Addon[] {
+    return this.addons.filter(
+      a => !a.applicableCategories || a.applicableCategories.includes(this.categoryId)
+    );
   }
 
-  isSelected(id: string): boolean {
-    return this.selectedIds.includes(id);
+  isSelected(addon: Addon): boolean {
+    return this.selectedIds.includes(addon.id);
   }
 
-  toggle(id: string): void {
-    const next = this.isSelected(id)
-      ? this.selectedIds.filter(x => x !== id)
-      : [...this.selectedIds, id];
-    this.selectedIdsChange.emit(next);
+  toggle(addon: Addon) {
+    if (this.isSelected(addon)) {
+      this.selectedIdsChange.emit(this.selectedIds.filter(id => id !== addon.id));
+    } else {
+      this.selectedIdsChange.emit([...this.selectedIds, addon.id]);
+    }
   }
 }

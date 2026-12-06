@@ -34,7 +34,12 @@ export class SettingsService {
       if (!raw) return;
       const data: Partial<Settings> = JSON.parse(raw);
       if (data && typeof data === 'object') {
-        this._settings.update(s => ({ ...s, ...data }));
+        if (data.companyName === 'InteriorCraft Studio' || !data.bankName) {
+          // Upgrade legacy settings to LA ITALIYA
+          this._settings.update(s => ({ ...s, ...(settingsData as Settings), ...data, companyName: 'LA ITALIYA', bankName: (settingsData as any).bankName, accountNumber: (settingsData as any).accountNumber, ifscCode: (settingsData as any).ifscCode, branch: (settingsData as any).branch, companyGST: (settingsData as any).companyGST }));
+        } else {
+          this._settings.update(s => ({ ...s, ...data }));
+        }
       }
     } catch { /* corrupt storage — start fresh */ }
   }

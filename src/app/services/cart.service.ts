@@ -1,7 +1,9 @@
 import { Injectable, signal, computed, effect } from '@angular/core';
 import { CartItem, CartState, CustomerDetails, PromoResult } from '../models';
+import settingsData from '../data/settings.json';
 
 const STORAGE_KEY = 'iq_cart_v1';
+const DEFAULT_DISCOUNT_PERCENT = settingsData.defaultDiscountPercent ?? 25;
 
 const DEFAULT_CUSTOMER: CustomerDetails = {
   name: '', phone: '', email: '', address: '', city: '', projectName: ''
@@ -14,7 +16,7 @@ export class CartService {
   private _customer           = signal<CustomerDetails>({ ...DEFAULT_CUSTOMER });
   private _promoCode          = signal<string>('');
   private _promoResult        = signal<PromoResult | null>(null);
-  private _manualDiscountPct  = signal<number>(0);
+  private _manualDiscountPct  = signal<number>(DEFAULT_DISCOUNT_PERCENT);
   private _installationCharge = signal<number>(0);
   private _transportCharge    = signal<number>(0);
   private _quotationNumber    = signal<string | null>(null);
@@ -76,6 +78,7 @@ export class CartService {
     this._items.set([]);
     this._promoCode.set('');
     this._promoResult.set(null);
+    this._manualDiscountPct.set(DEFAULT_DISCOUNT_PERCENT);
     this._quotationNumber.set(null);
     this._quotationDate.set(null);
   }
@@ -126,7 +129,12 @@ export class CartService {
       if (state.customer)              this._customer.set(state.customer);
       if (state.promoCode != null)     this._promoCode.set(state.promoCode);
       if (state.promoResult != null)   this._promoResult.set(state.promoResult);
-      if (state.manualDiscountPercent) this._manualDiscountPct.set(state.manualDiscountPercent);
+      if (state.manualDiscountPercent !== undefined) {
+        const hasItems = (state.items?.length ?? 0) > 0;
+        this._manualDiscountPct.set(
+          !hasItems && state.manualDiscountPercent === 0 ? DEFAULT_DISCOUNT_PERCENT : state.manualDiscountPercent
+        );
+      }
       if (state.installationCharge)    this._installationCharge.set(state.installationCharge);
       if (state.transportCharge)       this._transportCharge.set(state.transportCharge);
       if (state.quotationNumber)       this._quotationNumber.set(state.quotationNumber);

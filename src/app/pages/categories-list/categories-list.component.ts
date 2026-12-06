@@ -11,19 +11,21 @@ import { Category } from '../../models';
   standalone: true,
   imports: [RouterLink, CommonModule, CategoryCardComponent, IconComponent],
   template: `
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+
+      <!-- Breadcrumb -->
+      <a routerLink="/" class="btn-ghost mb-6 text-stone-500 hover:text-stone-700 inline-flex">
+        <app-icon name="ChevronLeft" [size]="16" /> Home
+      </a>
+
       <!-- Header -->
       <div class="mb-8">
-        <a routerLink="/" class="btn-ghost mb-4 inline-flex">
-          <app-icon name="ArrowLeft" [size]="16" />
-          Back to Home
-        </a>
-        <h1 class="section-title">Product Categories</h1>
-        <p class="text-stone-500 mt-2">Choose a category to browse and configure products</p>
+        <h1 class="section-title mb-2">Product Categories</h1>
+        <p class="text-stone-500 text-lg">Choose a category to explore products and get a quotation.</p>
       </div>
 
       <!-- Grid -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+      <div class="grid grid-cols-2 md:grid-cols-3 gap-4 md:gap-6">
         @for (cat of categories; track cat.id) {
           <app-category-card [category]="cat" />
         }

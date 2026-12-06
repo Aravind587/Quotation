@@ -85,6 +85,9 @@ Edit `ratePerUnit` in the relevant entry in `qualityTiers.json`.
 ### Change GST or company details
 Edit `settings.json`.
 
+### Manage quality tiers and finish rates
+Open **Settings → Products & Pricing → Quality & Finish Pricing** to add custom quality tiers, then choose a quality to add finish names and rates per square foot. These additions save immediately and appear in the quotation builder's product selectors.
+
 ### Add/deactivate a promo code
 Edit `promoCodes.json`. Set `"active": false` to disable a code without deleting it.
 

@@ -1,27 +1,76 @@
 {
-  "companyName": "InteriorCraft Studio",
-  "companyTagline": "Crafting Beautiful Living Spaces",
-  "companyAddress": "42, Design District, Bandra West, Mumbai - 400050",
-  "companyPhone": "+91 98765 43210",
-  "companyEmail": "hello@interiorcraftstudio.in",
-  "companyWebsite": "www.interiorcraftstudio.in",
-  "companyGST": "27AABCI1234D1ZX",
+  "companyName": "LA ITALIYA",
+  "companyTagline": "Luxury Interiors & Modular Concepts",
+  "companyAddress": "Plot No. 42, Road No. 36, Jubilee Hills, Hyderabad, Telangana - 500033",
+  "companyPhone": "+91 91234 56789",
+  "companyEmail": "contact@laitaliya.com",
+  "companyWebsite": "www.laitaliya.com",
+  "companyGST": "36AABCL1234D1ZP",
+  "bankName": "HDFC Bank",
+  "accountNumber": "50200012345678",
+  "ifscCode": "HDFC0001234",
+  "branch": "Jubilee Hills, Hyderabad",
   "currencySymbol": "₹",
   "currencyCode": "INR",
   "gstPercent": 18,
-  "defaultDiscountPercent": 0,
+  "defaultDiscountPercent": 25,
+  "wastagePercent": 10,
+  "roundingStep": 10,
   "installationCharge": 0,
   "transportCharge": 0,
+  "defaultPaymentSchedule": [
+    {
+      "id": "default-ms-1",
+      "label": "Token Booking Advance",
+      "amount": 0,
+      "isToken": true,
+      "notes": "Payable upon confirmation & site survey"
+    },
+    {
+      "id": "default-ms-2",
+      "label": "Design Approval & 2D Drawings Sign-off",
+      "percentage": 10,
+      "amount": 0,
+      "notes": "Payable upon 2D layout & floor plan approval"
+    },
+    {
+      "id": "default-ms-3",
+      "label": "Production Sign-off & Factory Order",
+      "percentage": 40,
+      "amount": 0,
+      "notes": "Payable before dispatch to manufacturing"
+    },
+    {
+      "id": "default-ms-4",
+      "label": "Material Dispatch & Site Delivery",
+      "percentage": 25,
+      "amount": 0,
+      "notes": "Payable on arrival of modular carcasses at site"
+    },
+    {
+      "id": "default-ms-5",
+      "label": "Pre-Shutters & Hardware Installation",
+      "percentage": 10,
+      "amount": 0,
+      "notes": "Payable on completion of internal boxes assembly"
+    },
+    {
+      "id": "default-ms-6",
+      "label": "Handover & Final Snagging Completion",
+      "amount": 0,
+      "notes": "Payable upon final inspection & keys handover"
+    }
+  ],
   "termsAndConditions": [
-    "50% advance payment required to commence work. Balance 40% on material delivery and 10% on completion.",
-    "Quoted prices are valid for 30 days from the date of quotation.",
-    "Any variation in dimensions or specifications after work order issuance will attract additional charges.",
-    "Civil / plumbing / electrical work is not included unless specifically mentioned in the quotation.",
-    "Delivery and installation timeline will be confirmed at the time of order placement.",
-    "All materials supplied by the company carry manufacturer warranty. Labour warranty is 1 year from completion.",
-    "GST at applicable rates is included in the above amounts.",
-    "Disputes, if any, shall be subject to Mumbai jurisdiction."
+    "Plywood & Hardware: 100% BWP Marine grade plywood for wet areas, HDHMR / BWP for dry areas. All hardware & hinges by Hettich / Hafele.",
+    "Payment Schedule: Token ₹50,000 on booking. 10% on 2D design approval. 50% (less token) before production sign-off. Balance on dispatch & handover milestones.",
+    "Delivery & Handover: 45 working days from design sign-off and site readiness.",
+    "Civil, granite countertop, dado tiling, and appliance installation are under client scope unless explicitly quoted.",
+    "Electrical & Plumbing points to be provided as per approved drawings prior to modular installation.",
+    "10 years warranty on modular woodwork against manufacturing defects. Hardware warranty as per manufacturer policy.",
+    "False Ceiling: Saint-Gobain Gypsum boards with GI channel framework. Painting with Asian Paints Royale / Tractor Emulsion.",
+    "Quotation validity: 30 days from the date of issuance. Rates are subject to site measurement verification."
   ],
   "quotationValidityDays": 30,
-  "watermarkText": "QUOTATION"
+  "watermarkText": "LA ITALIYA DRAFT"
 }

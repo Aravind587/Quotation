@@ -39,7 +39,7 @@ import settingsData from '../../data/settings.json';
               </p>
             </div>
             <div class="text-right">
-              <p class="text-xs text-stone-500">GST @{{ settings.gstPercent }}%</p>
+              <p class="text-xs text-stone-500">GST &#64;{{ settings.gstPercent }}%</p>
               <p class="text-sm font-semibold text-stone-300">
                 + {{ pricing.formatCurrency(lineTotal * settings.gstPercent / 100) }}
               </p>

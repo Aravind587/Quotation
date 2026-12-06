@@ -72,5 +72,25 @@
   { "id": "led-rope-eco",  "productId": "led-rope-light", "tierName": "Economy",  "ratePerUnit": 45,  "materialSpec": "Basic LED strip, standard driver, single colour" },
   { "id": "led-rope-std",  "productId": "led-rope-light", "tierName": "Standard", "ratePerUnit": 75,  "materialSpec": "SMD LED strip, constant voltage driver, warm/cool white" },
   { "id": "led-rope-prem", "productId": "led-rope-light", "tierName": "Premium",  "ratePerUnit": 110, "materialSpec": "High-density SMD LED, dimmable driver, RGB+warm white" },
-  { "id": "led-rope-lux",  "productId": "led-rope-light", "tierName": "Luxury",   "ratePerUnit": 160, "materialSpec": "RGBW LED strip, smart wifi driver, app-controlled, premium diffuser channel" }
+  { "id": "led-rope-lux",  "productId": "led-rope-light", "tierName": "Luxury",   "ratePerUnit": 160, "materialSpec": "RGBW LED strip, smart wifi driver, app-controlled, premium diffuser channel" },
+
+  { "id": "crockery-unit-eco",  "productId": "crockery-unit", "tierName": "Economy",  "ratePerUnit": 650,  "materialSpec": "HDF board, laminate finish, clear glass shutters, SS hardware" },
+  { "id": "crockery-unit-std",  "productId": "crockery-unit", "tierName": "Standard", "ratePerUnit": 950,  "materialSpec": "MDF board, imported laminate, fluted glass, soft-close hinges, LED spot" },
+  { "id": "crockery-unit-prem", "productId": "crockery-unit", "tierName": "Premium",  "ratePerUnit": 1400, "materialSpec": "BWP ply, acrylic / tinted profile glass shutters, Hettich fittings, integrated wine rack" },
+  { "id": "crockery-unit-lux",  "productId": "crockery-unit", "tierName": "Luxury",   "ratePerUnit": 2000, "materialSpec": "Marine ply, lacquered profile glass, Blum hardware, warm LED illumination, quartz counter" },
+
+  { "id": "shoe-rack-eco",  "productId": "shoe-rack", "tierName": "Economy",  "ratePerUnit": 3000,  "materialSpec": "HDF board, standard laminate, louvred door, fabric seat cushion" },
+  { "id": "shoe-rack-std",  "productId": "shoe-rack", "tierName": "Standard", "ratePerUnit": 4800,  "materialSpec": "MDF board, imported laminate, ventilated shutters, key drawer, upholstered bench" },
+  { "id": "shoe-rack-prem", "productId": "shoe-rack", "tierName": "Premium",  "ratePerUnit": 7200,  "materialSpec": "BWP ply, acrylic finish, Hettich soft-close channels, brass coat hooks, leatherette seat" },
+  { "id": "shoe-rack-lux",  "productId": "shoe-rack", "tierName": "Luxury",   "ratePerUnit": 10500, "materialSpec": "Marine ply, fluted panelling, Blum hardware, motion-sensor LED lighting, marble top" },
+
+  { "id": "dressing-unit-eco",  "productId": "dressing-unit", "tierName": "Economy",  "ratePerUnit": 3200,  "materialSpec": "HDF board, standard laminate, 4mm bevelled mirror, single drawer" },
+  { "id": "dressing-unit-std",  "productId": "dressing-unit", "tierName": "Standard", "ratePerUnit": 5000,  "materialSpec": "MDF board, imported laminate, LED backlit mirror, bangle organizer, vanity stool" },
+  { "id": "dressing-unit-prem", "productId": "dressing-unit", "tierName": "Premium",  "ratePerUnit": 7500,  "materialSpec": "BWP ply, PU/acrylic finish, touch-sensor LED mirror with defogger, Hettich drawers" },
+  { "id": "dressing-unit-lux",  "productId": "dressing-unit", "tierName": "Luxury",   "ratePerUnit": 11000, "materialSpec": "Marine ply, lacquered glass, smart dimmable LED mirror, Blum soft-close, quartz counter" },
+
+  { "id": "interior-painting-eco",  "productId": "interior-painting", "tierName": "Economy",  "ratePerUnit": 18, "materialSpec": "1 coat primer, 2 coats acrylic washable tractor emulsion" },
+  { "id": "interior-painting-std",  "productId": "interior-painting", "tierName": "Standard", "ratePerUnit": 28, "materialSpec": "Full putty leveling, 1 coat primer, 2 coats premium satin washable emulsion (Asian Paints Apcolite)" },
+  { "id": "interior-painting-prem", "productId": "interior-painting", "tierName": "Premium",  "ratePerUnit": 42, "materialSpec": "Double putty, anti-fungal primer, 2 coats luxury sheen emulsion (Asian Paints Royale Luxury)" },
+  { "id": "interior-painting-lux",  "productId": "interior-painting", "tierName": "Luxury",   "ratePerUnit": 65, "materialSpec": "Precision plaster/putty finish, 2 coats ultra-luxury anti-bacterial emulsion (Royale Aspira/PU finish)" }
 ]
