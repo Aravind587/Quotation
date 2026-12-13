@@ -1,6 +1,4 @@
-BUILD SUCCESS
-Date: 2026-12-13 21:51:11
-Configuration: production
+BUILD SUCCESS - 2026-12-13 22:00:31
+Changes: preview-page column headers renamed (Price->Total, Discount Price->Discounted), room row now shows inline Saved amount, group subtotal row added after each group's item list.
 Output: D:\Projects\Quotation\dist\quotation-ng
-Errors: 0
-Warnings: pre-existing CommonJS dependency warnings from canvg/jspdf (unrelated to this change)
+Warnings: pre-existing CommonJS dependency warnings from canvg/jspdf (no action needed).

@@ -6,7 +6,7 @@ import { ProjectService } from '../../services/project.service';
 import { SettingsService } from '../../services/settings.service';
 import { PricingService } from '../../services/pricing.service';
 import { ExportService } from '../../services/export.service';
-import { Project, Product, QualityTier, Addon, AddonLineItem } from '../../models';
+import { Project, Product, QualityTier, Addon, AddonLineItem, QuotationPdfTheme } from '../../models';
 import productsData from '../../data/products.json';
 import qualityTiersData from '../../data/qualityTiers.json';
 import addonsData from '../../data/addons.json';
@@ -27,8 +27,9 @@ import addonsData from '../../data/addons.json';
     <div class="px-4 py-6 min-h-screen" style="background:#f5f0e8">
 
       <!-- TOP ACTION BAR (No-print) -->
-      <div class="no-print max-w-5xl mx-auto mb-6 flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200">
-        <div class="flex items-center gap-2 flex-wrap">
+      <div class="no-print max-w-5xl mx-auto mb-6 bg-white p-3.5 rounded-2xl shadow-sm border border-stone-200 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2 flex-wrap">
           <a [routerLink]="['/builder', projectId()]"
              class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-stone-300 text-stone-700 hover:bg-stone-50 transition-colors flex items-center gap-1.5">
             <app-icon name="ArrowLeft" [size]="14" />
@@ -48,29 +49,50 @@ import addonsData from '../../data/addons.json';
           </div>
 
           <!-- Scope View Filter Tabs -->
-          <div class="flex items-center gap-1 bg-stone-100 p-1 rounded-lg ml-2">
+          <div class="flex items-center gap-1 bg-stone-100 p-1 rounded-lg ml-2 flex-wrap">
             <button (click)="previewFilter.set('ALL')"
                     [class]="'px-2.5 py-1 text-xs font-bold rounded transition-colors ' +
                       (previewFilter() === 'ALL' ? 'bg-amber-900 text-white shadow-sm' : 'text-stone-600 hover:text-stone-900')">
               All Scopes
             </button>
-            <button (click)="previewFilter.set('MODULAR')"
-                    [class]="'px-2.5 py-1 text-xs font-bold rounded transition-colors ' +
-                      (previewFilter() === 'MODULAR' ? 'bg-amber-900 text-white shadow-sm' : 'text-stone-600 hover:text-stone-900')">
-              Modular
-            </button>
             @if (project()?.scopes?.falseCeiling) {
               <button (click)="previewFilter.set('CEILING')"
                       [class]="'px-2.5 py-1 text-xs font-bold rounded transition-colors ' +
                         (previewFilter() === 'CEILING' ? 'bg-amber-900 text-white shadow-sm' : 'text-stone-600 hover:text-stone-900')">
-                Ceiling
+                False Ceiling
               </button>
             }
-            @if (project()?.scopes?.accessories) {
+            @if (hasManualWorksContent()) {
+              <button (click)="previewFilter.set('MANUAL_WORKS')"
+                      [class]="'px-2.5 py-1 text-xs font-bold rounded transition-colors ' +
+                        (previewFilter() === 'MANUAL_WORKS' ? 'bg-amber-900 text-white shadow-sm' : 'text-stone-600 hover:text-stone-900')">
+                Manual Works
+              </button>
+            }
+            <button (click)="previewFilter.set('MODULAR')"
+                    [class]="'px-2.5 py-1 text-xs font-bold rounded transition-colors ' +
+                      (previewFilter() === 'MODULAR' ? 'bg-amber-900 text-white shadow-sm' : 'text-stone-600 hover:text-stone-900')">
+              Modular Woodwork
+            </button>
+            @if (project()?.scopes?.accessories && hasSelectedAccessories()) {
               <button (click)="previewFilter.set('ACCESSORIES')"
                       [class]="'px-2.5 py-1 text-xs font-bold rounded transition-colors ' +
                         (previewFilter() === 'ACCESSORIES' ? 'bg-amber-900 text-white shadow-sm' : 'text-stone-600 hover:text-stone-900')">
                 Accessories
+              </button>
+            }
+            @if (project()?.scopes?.appliances && hasSelectedAppliances()) {
+              <button (click)="previewFilter.set('APPLIANCES')"
+                      [class]="'px-2.5 py-1 text-xs font-bold rounded transition-colors ' +
+                        (previewFilter() === 'APPLIANCES' ? 'bg-amber-900 text-white shadow-sm' : 'text-stone-600 hover:text-stone-900')">
+                Appliances
+              </button>
+            }
+            @if (project()?.scopes?.others && hasSelectedOthers()) {
+              <button (click)="previewFilter.set('OTHERS')"
+                      [class]="'px-2.5 py-1 text-xs font-bold rounded transition-colors ' +
+                        (previewFilter() === 'OTHERS' ? 'bg-amber-900 text-white shadow-sm' : 'text-stone-600 hover:text-stone-900')">
+                Others
               </button>
             }
           </div>
@@ -136,87 +158,234 @@ import addonsData from '../../data/addons.json';
             <app-icon name="Printer" [size]="16" />
           </button>
         </div>
+        </div>
+
+        <!-- PDF / Quotation Theme Selector Row -->
+        <div class="pt-2.5 border-t border-stone-100 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-stone-500">PDF Theme:</span>
+            <div class="flex items-center gap-1 bg-stone-100 p-1 rounded-xl flex-wrap">
+              @for (theme of pdfThemes; track theme.id) {
+                <button type="button"
+                        (click)="setPdfTheme(theme.id)"
+                        [class]="'px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 ' +
+                          (selectedTheme() === theme.id
+                            ? 'bg-stone-900 text-white shadow-sm'
+                            : 'text-stone-600 hover:text-stone-900 hover:bg-white/70')"
+                        [title]="theme.description">
+                  <app-icon [name]="theme.icon" [size]="13" />
+                  <span>{{ theme.label }}</span>
+                </button>
+              }
+            </div>
+          </div>
+          <span class="text-[11px] text-stone-400">Live preview &amp; PDF export reflect the selected theme</span>
+        </div>
       </div>
 
+      <!-- Shared Header Sub-Templates (Reused across all 4 PDF Themes) -->
+      <ng-template #companyLogoBadge>
+        @if (settings().companyLogo) {
+          <img [src]="settings().companyLogo" [alt]="settings().companyName" class="h-12 max-w-[140px] object-contain rounded-lg" />
+        } @else {
+          <div class="w-12 h-12 rounded-xl flex items-center justify-center font-serif text-white font-bold text-lg shadow-sm"
+               [style.background]="selectedTheme() === 'RIGHT' ? 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)' : 'linear-gradient(135deg, #8c6a2e 0%, #5c4a1e 100%)'">
+            LI
+          </div>
+        }
+      </ng-template>
+
+      <ng-template #clientInfoContent>
+        <p class="text-[10px] font-bold uppercase tracking-wider text-stone-400 mb-1">CLIENT INFORMATION</p>
+        <p class="font-bold text-stone-900 text-sm">{{ project()?.client?.name || 'Valued Client' }}</p>
+        <p class="text-xs text-stone-600 mt-0.5">Phone: {{ project()?.client?.phone || '—' }}</p>
+        <p class="text-xs text-stone-600">Email: {{ project()?.client?.email || '—' }}</p>
+        <p class="text-xs text-stone-600 mt-0.5">Site: {{ project()?.client?.address || 'Hyderabad' }}</p>
+      </ng-template>
+
+      <ng-template #projectDetailsContent>
+        <p class="text-[10px] font-bold uppercase tracking-wider text-stone-400 mb-1">PROJECT DETAILS</p>
+        <p class="font-bold text-stone-900 text-sm">{{ project()?.name }}</p>
+        <p class="text-xs text-stone-600 mt-0.5">Configuration: {{ project()?.propertyType || '3 BHK Luxury Residence' }}</p>
+        <p class="text-xs text-stone-600">Quality Spec: {{ project()?.tier || 'Premium' }} Quality Tier</p>
+        <p class="text-xs text-stone-600">Design Studio: {{ project()?.client?.designerName || 'LA ITALIYA Hyderabad' }}</p>
+      </ng-template>
+
       <!-- QUOTATION DOCUMENT -->
-      <div id="quotation-printable"
-           class="bg-white rounded-2xl shadow-card max-w-5xl mx-auto p-8 sm:p-10 font-sans text-xs border border-stone-200">
+      <div id="quotation-printable" [class]="themeStyles().docShellClass">
 
-        <!-- HEADER BLOCK: Company Info & Quotation Meta -->
-        <div class="flex flex-col sm:flex-row justify-between items-start gap-6 mb-8 pb-6 border-b-2 border-stone-800">
-          <!-- Company info & logo -->
-          <div>
-            <div class="flex items-center gap-3.5 mb-2.5">
-              @if (settings().companyLogo) {
-                <img [src]="settings().companyLogo" [alt]="settings().companyName" class="h-12 max-w-[140px] object-contain rounded-lg" />
-              } @else {
-                <div class="w-12 h-12 rounded-xl flex items-center justify-center font-serif text-white font-bold text-lg shadow-sm"
-                     style="background: linear-gradient(135deg, #8c6a2e 0%, #5c4a1e 100%)">
-                  LI
+        <!-- HEADER BLOCK: Company Info & Quotation Meta (4 Theme Layouts) -->
+        @switch (selectedTheme()) {
+          @case ('CENTER') {
+            <div class="flex flex-col items-center text-center gap-4 mb-8 pb-6 border-b-2 border-amber-800/60">
+              <div class="flex flex-col items-center gap-2">
+                <ng-container *ngTemplateOutlet="companyLogoBadge" />
+                <div>
+                  <p class="font-extrabold text-stone-900 text-xl tracking-wide leading-tight">{{ settings().companyName }}</p>
+                  <p class="text-xs text-amber-800 font-semibold tracking-wider uppercase mt-0.5">{{ settings().companyTagline }}</p>
                 </div>
-              }
+              </div>
+              <div class="text-xs text-stone-600 max-w-2xl">
+                <p class="leading-snug">{{ settings().companyAddress }}</p>
+                <p class="mt-0.5">Phone: {{ settings().companyPhone }} | Email: {{ settings().companyEmail }} | Web: {{ settings().companyWebsite }}</p>
+                <p class="text-stone-900 font-bold mt-1">GSTIN: {{ settings().companyGST }}</p>
+              </div>
+              <div class="w-full max-w-md pt-2">
+                <div class="border-2 border-amber-800 rounded-xl px-5 py-2 inline-block mb-2 bg-amber-50/70">
+                  <p class="text-xs font-extrabold uppercase tracking-widest text-stone-900">
+                    {{ project()?.status === 'Approved' ? 'COMMERCIAL TAX INVOICE' : 'INTERIOR DESIGN QUOTATION' }}
+                  </p>
+                  <p class="text-[11px] font-bold text-amber-900 tracking-wide uppercase">
+                    STATUS: {{ project()?.status ?? 'DRAFT' }}
+                  </p>
+                </div>
+                <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-stone-600">
+                  <span class="font-bold text-stone-900">Ref: {{ project()?.quotationNumber }}</span>
+                  <span>Date: {{ quotationDate() }}</span>
+                  <span>Valid Until: {{ project()?.validUntil || '30 days' }}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- CLIENT & PROPERTY BLOCK (Centered Royal) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-amber-50/40 rounded-xl p-4 border border-amber-200 mb-8 text-center">
+              <div><ng-container *ngTemplateOutlet="clientInfoContent" /></div>
+              <div><ng-container *ngTemplateOutlet="projectDetailsContent" /></div>
+            </div>
+          }
+
+          @case ('RIGHT') {
+            <div class="flex flex-col sm:flex-row-reverse justify-between items-start gap-6 mb-8 pb-6 border-b-2 border-slate-800">
+              <div class="w-full sm:w-auto sm:text-right">
+                <div class="flex items-center sm:flex-row-reverse gap-3.5 mb-2.5">
+                  <ng-container *ngTemplateOutlet="companyLogoBadge" />
+                  <div>
+                    <p class="font-extrabold text-slate-900 text-xl tracking-wide leading-tight">{{ settings().companyName }}</p>
+                    <p class="text-xs text-slate-600 font-semibold tracking-wider uppercase">{{ settings().companyTagline }}</p>
+                  </div>
+                </div>
+                <p class="text-xs text-slate-600 leading-snug">{{ settings().companyAddress }}</p>
+                <p class="text-xs text-slate-600 mt-0.5">Phone: {{ settings().companyPhone }} | Email: {{ settings().companyEmail }} | Web: {{ settings().companyWebsite }}</p>
+                <p class="text-xs text-slate-900 font-bold mt-1">GSTIN: {{ settings().companyGST }}</p>
+              </div>
+
+              <div class="text-left w-full sm:w-auto">
+                <div class="border-2 border-slate-800 rounded-lg px-4 py-2 inline-block mb-2 bg-slate-50">
+                  <p class="text-xs font-extrabold uppercase tracking-widest text-slate-900">
+                    {{ project()?.status === 'Approved' ? 'COMMERCIAL TAX INVOICE' : 'INTERIOR DESIGN QUOTATION' }}
+                  </p>
+                  <p class="text-[11px] font-bold text-slate-600 tracking-wide uppercase">
+                    STATUS: {{ project()?.status ?? 'DRAFT' }}
+                  </p>
+                </div>
+                <p class="text-xs font-bold text-slate-900">Ref: {{ project()?.quotationNumber }}</p>
+                <p class="text-xs text-slate-500">Date: {{ quotationDate() }}</p>
+                <p class="text-xs text-slate-500">Valid Until: {{ project()?.validUntil || '30 days' }}</p>
+              </div>
+            </div>
+
+            <!-- CLIENT & PROPERTY BLOCK (Right Align - Reversed Columns) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 rounded-lg p-4 border border-slate-200 mb-8">
+              <div><ng-container *ngTemplateOutlet="projectDetailsContent" /></div>
+              <div class="sm:text-right"><ng-container *ngTemplateOutlet="clientInfoContent" /></div>
+            </div>
+          }
+
+          @case ('EXECUTIVE') {
+            <div class="bg-stone-900 text-white rounded-xl p-6 mb-8 border-b-4 border-amber-500 flex flex-col sm:flex-row justify-between items-start gap-6">
               <div>
-                <p class="font-extrabold text-stone-900 text-xl tracking-wide leading-tight">{{ settings().companyName }}</p>
-                <p class="text-xs text-amber-900 font-semibold tracking-wider uppercase">{{ settings().companyTagline }}</p>
-              </div>
-            </div>
-            <p class="text-xs text-stone-600 leading-snug">{{ settings().companyAddress }}</p>
-            <p class="text-xs text-stone-600 mt-0.5">Phone: {{ settings().companyPhone }} | Email: {{ settings().companyEmail }} | Web: {{ settings().companyWebsite }}</p>
-            <p class="text-xs text-stone-900 font-bold mt-1">GSTIN: {{ settings().companyGST }}</p>
-          </div>
-
-          <!-- Quotation metadata badge -->
-          <div class="text-left sm:text-right w-full sm:w-auto">
-            <div class="border-2 border-stone-900 rounded-xl px-4 py-2 inline-block mb-2 bg-stone-50">
-              <p class="text-xs font-extrabold uppercase tracking-widest text-stone-900">
-                {{ project()?.status === 'Approved' ? 'COMMERCIAL TAX INVOICE' : 'INTERIOR DESIGN QUOTATION' }}
-              </p>
-              <p class="text-[11px] font-bold text-amber-900 tracking-wide uppercase">
-                STATUS: {{ project()?.status ?? 'DRAFT' }}
-              </p>
-            </div>
-            <p class="text-xs font-bold text-stone-900">Ref: {{ project()?.quotationNumber }}</p>
-            <p class="text-xs text-stone-500">Date: {{ quotationDate() }}</p>
-            <p class="text-xs text-stone-500">Valid Until: {{ project()?.validUntil || '30 days' }}</p>
-          </div>
-        </div>
-
-        <!-- CLIENT & PROPERTY BLOCK -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-stone-50/90 rounded-xl p-4 border border-stone-200 mb-8">
-          <div>
-            <p class="text-[10px] font-bold uppercase tracking-wider text-stone-400 mb-1">CLIENT INFORMATION</p>
-            <p class="font-bold text-stone-900 text-sm">{{ project()?.client?.name || 'Valued Client' }}</p>
-            <p class="text-xs text-stone-600 mt-0.5">Phone: {{ project()?.client?.phone || '—' }}</p>
-            <p class="text-xs text-stone-600">Email: {{ project()?.client?.email || '—' }}</p>
-            <p class="text-xs text-stone-600 mt-0.5">Site: {{ project()?.client?.address || 'Hyderabad' }}</p>
-          </div>
-          <div class="sm:text-right">
-            <p class="text-[10px] font-bold uppercase tracking-wider text-stone-400 mb-1">PROJECT DETAILS</p>
-            <p class="font-bold text-stone-900 text-sm">{{ project()?.name }}</p>
-            <p class="text-xs text-stone-600 mt-0.5">Configuration: {{ project()?.propertyType || '3 BHK Luxury Residence' }}</p>
-            <p class="text-xs text-stone-600">Quality Spec: {{ project()?.tier || 'Premium' }} Quality Tier</p>
-            <p class="text-xs text-stone-600">Design Studio: {{ project()?.client?.designerName || 'LA ITALIYA Hyderabad' }}</p>
-          </div>
-        </div>
-
-        <!-- ============================================================== -->
-        <!-- 1. MODULAR WOODWORK SECTION                                    -->
-        <!-- ============================================================== -->
-        @if (previewFilter() === 'ALL' || previewFilter() === 'MODULAR') {
-          @if (woodworkScope()) {
-            <div class="mb-10">
-              <div class="flex items-center justify-between pb-2 border-b-2 border-stone-800 mb-3">
-                <div class="flex items-center gap-2">
-                  <span class="w-2.5 h-2.5 rounded-full bg-amber-900"></span>
-                  <h3 class="text-sm font-bold uppercase tracking-wider text-stone-900">Scope 1: Modular Woodwork Quotation</h3>
+                <div class="flex items-center gap-3.5 mb-2.5">
+                  <ng-container *ngTemplateOutlet="companyLogoBadge" />
+                  <div>
+                    <p class="font-extrabold text-white text-xl tracking-wide leading-tight">{{ settings().companyName }}</p>
+                    <p class="text-xs text-amber-300 font-semibold tracking-wider uppercase">{{ settings().companyTagline }}</p>
+                  </div>
                 </div>
-                <span class="text-xs font-semibold text-stone-500">Dual Pricing: Standard vs. Discounted Quotation</span>
+                <p class="text-xs text-stone-300 leading-snug">{{ settings().companyAddress }}</p>
+                <p class="text-xs text-stone-300 mt-0.5">Phone: {{ settings().companyPhone }} | Email: {{ settings().companyEmail }} | Web: {{ settings().companyWebsite }}</p>
+                <p class="text-xs text-amber-300 font-bold mt-1">GSTIN: {{ settings().companyGST }}</p>
               </div>
 
-              <!-- Main Modular Table -->
-              <div class="overflow-x-auto border border-stone-200 rounded-xl mb-4">
+              <div class="text-left sm:text-right w-full sm:w-auto">
+                <div class="border border-amber-400/70 rounded-lg px-4 py-2 inline-block mb-2 bg-stone-800">
+                  <p class="text-xs font-extrabold uppercase tracking-widest text-white">
+                    {{ project()?.status === 'Approved' ? 'COMMERCIAL TAX INVOICE' : 'INTERIOR DESIGN QUOTATION' }}
+                  </p>
+                  <p class="text-[11px] font-bold text-amber-300 tracking-wide uppercase">
+                    STATUS: {{ project()?.status ?? 'DRAFT' }}
+                  </p>
+                </div>
+                <p class="text-xs font-bold text-white">Ref: {{ project()?.quotationNumber }}</p>
+                <p class="text-xs text-stone-300">Date: {{ quotationDate() }}</p>
+                <p class="text-xs text-stone-300">Valid Until: {{ project()?.validUntil || '30 days' }}</p>
+              </div>
+            </div>
+
+            <!-- CLIENT & PROPERTY BLOCK (Executive Split Cards) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
+              <div class="p-4 rounded-r-xl bg-stone-50/70 border border-stone-200 border-l-4 border-l-amber-700">
+                <ng-container *ngTemplateOutlet="clientInfoContent" />
+              </div>
+              <div class="p-4 rounded-r-xl bg-stone-50/70 border border-stone-200 border-l-4 border-l-amber-700">
+                <ng-container *ngTemplateOutlet="projectDetailsContent" />
+              </div>
+            </div>
+          }
+
+          @default {
+            <div class="flex flex-col sm:flex-row justify-between items-start gap-6 mb-8 pb-6 border-b-2 border-stone-800">
+              <div>
+                <div class="flex items-center gap-3.5 mb-2.5">
+                  <ng-container *ngTemplateOutlet="companyLogoBadge" />
+                  <div>
+                    <p class="font-extrabold text-stone-900 text-xl tracking-wide leading-tight">{{ settings().companyName }}</p>
+                    <p class="text-xs text-amber-900 font-semibold tracking-wider uppercase">{{ settings().companyTagline }}</p>
+                  </div>
+                </div>
+                <p class="text-xs text-stone-600 leading-snug">{{ settings().companyAddress }}</p>
+                <p class="text-xs text-stone-600 mt-0.5">Phone: {{ settings().companyPhone }} | Email: {{ settings().companyEmail }} | Web: {{ settings().companyWebsite }}</p>
+                <p class="text-xs text-stone-900 font-bold mt-1">GSTIN: {{ settings().companyGST }}</p>
+              </div>
+
+              <div class="text-left sm:text-right w-full sm:w-auto">
+                <div class="border-2 border-stone-900 rounded-xl px-4 py-2 inline-block mb-2 bg-stone-50">
+                  <p class="text-xs font-extrabold uppercase tracking-widest text-stone-900">
+                    {{ project()?.status === 'Approved' ? 'COMMERCIAL TAX INVOICE' : 'INTERIOR DESIGN QUOTATION' }}
+                  </p>
+                  <p class="text-[11px] font-bold text-amber-900 tracking-wide uppercase">
+                    STATUS: {{ project()?.status ?? 'DRAFT' }}
+                  </p>
+                </div>
+                <p class="text-xs font-bold text-stone-900">Ref: {{ project()?.quotationNumber }}</p>
+                <p class="text-xs text-stone-500">Date: {{ quotationDate() }}</p>
+                <p class="text-xs text-stone-500">Valid Until: {{ project()?.validUntil || '30 days' }}</p>
+              </div>
+            </div>
+
+            <!-- CLIENT & PROPERTY BLOCK (Classic Left) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-stone-50/90 rounded-xl p-4 border border-stone-200 mb-8">
+              <div><ng-container *ngTemplateOutlet="clientInfoContent" /></div>
+              <div class="sm:text-right"><ng-container *ngTemplateOutlet="projectDetailsContent" /></div>
+            </div>
+          }
+        }
+
+        <!-- Reusable Work Scope Printable Section (Manual Works & Modular Woodwork) -->
+        <ng-template #workScopePrintSection let-ws let-title="title" let-addonLines="addonLines" let-includeClientNote="includeClientNote" let-grandLabel="grandLabel" let-savingsLabel="savingsLabel" let-baseLabel="baseLabel">
+          @if (ws) {
+            <div class="mb-10">
+              <div [class]="themeStyles().sectionHeaderClass">
+                <div [class]="themeStyles().sectionTitleRowClass">
+                  <span [class]="themeStyles().sectionDotClass"></span>
+                  <h3 [class]="themeStyles().sectionTitleClass">{{ title }}</h3>
+                </div>
+                <span [class]="themeStyles().sectionSubtitleClass">Dual Pricing: Standard vs. Discounted Quotation</span>
+              </div>
+
+              <!-- Main Work Table -->
+              <div [class]="themeStyles().tableBoxClass">
                 <table class="w-full text-left text-xs">
-                  <thead class="bg-stone-100 text-[10px] uppercase font-bold text-stone-700 tracking-wider border-b border-stone-200">
+                  <thead [class]="themeStyles().tableHeadClass">
                     <tr>
                       <th class="py-2.5 px-2.5 w-8">#</th>
                       <th class="py-2.5 px-3">Product Description</th>
@@ -224,27 +393,31 @@ import addonsData from '../../data/addons.json';
                       <th class="py-2.5 px-3">External Finish</th>
                       <th class="py-2.5 px-2 text-center w-14">Width (ft)</th>
                       <th class="py-2.5 px-2 text-center w-14">Height (ft)</th>
-                      <th class="py-2.5 px-3 text-right w-24">Price (₹)</th>
-                      <th class="py-2.5 px-3 text-right w-24 font-bold text-stone-900">Discount Price (₹)</th>
+                      <th class="py-2.5 px-3 text-right w-24">Total (₹)</th>
+                      <th class="py-2.5 px-3 text-right w-24 font-bold">Discounted (₹)</th>
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-stone-100">
-                    @for (room of woodworkScope()!.rooms; track room.id) {
-                      <!-- Room header row -->
-                      <tr class="bg-stone-50/90 font-bold text-stone-900 border-t border-stone-200">
-                        <td colspan="6" class="py-2 px-3 text-stone-900 font-bold uppercase text-[11px] tracking-wider">
-                          {{ room.name }}
+                    @for (room of ws.rooms; track room.id) {
+                      <tr [class]="themeStyles().roomRowClass">
+                        <td colspan="6" class="py-2 px-3 font-bold uppercase text-[11px] tracking-wider">
+                          <span>{{ room.name }}</span>
+                          @if (room.subtotalStandard > room.subtotalDiscounted) {
+                            <span class="ml-2 text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold normal-case">Saved {{ formatCurrency(room.subtotalStandard - room.subtotalDiscounted) }}</span>
+                          }
                         </td>
-                        <td class="py-2 px-3 text-right text-stone-500 font-semibold">{{ formatCurrency(room.subtotalStandard) }}</td>
-                        <td class="py-2 px-3 text-right font-extrabold text-stone-900">{{ formatCurrency(room.subtotalDiscounted) }}</td>
+                        <td class="py-2 px-3 text-right opacity-75 font-semibold">{{ formatCurrency(room.subtotalStandard) }}</td>
+                        <td class="py-2 px-3 text-right font-extrabold">{{ formatCurrency(room.subtotalDiscounted) }}</td>
                       </tr>
 
                       @for (group of room.groups; track group.id) {
-                        <!-- Group title sub-row -->
-                        <tr class="bg-amber-50/40 text-stone-700 font-semibold text-[11px]">
+                        <tr [class]="themeStyles().groupRowClass">
                           <td class="py-1 px-3"></td>
-                          <td colspan="5" class="py-1 px-3 italic text-amber-950 font-bold">
+                          <td colspan="5" class="py-1 px-3 italic font-bold">
                             ▪ {{ group.name }}
+                            @if ((group.discountPercent ?? 0) > 0) {
+                              <span class="ml-1.5 not-italic text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">{{ group.discountPercent }}% off</span>
+                            }
                           </td>
                           <td class="py-1 px-3 text-right text-stone-500 font-medium">{{ formatCurrency(group.subtotalStandard) }}</td>
                           <td class="py-1 px-3 text-right text-stone-800 font-bold">{{ formatCurrency(group.subtotalDiscounted) }}</td>
@@ -267,111 +440,171 @@ import addonsData from '../../data/addons.json';
                             <td class="py-2 px-3 text-right font-bold text-stone-900">{{ formatCurrency(item.discountedPrice) }}</td>
                           </tr>
                         }
+                        <!-- Group Subtotal Row -->
+                        <tr class="border-t border-stone-200 bg-stone-50/60">
+                          <td colspan="5" class="py-1.5 px-3 text-right text-[11px] font-bold text-stone-600 italic">{{ group.name }} Subtotal</td>
+                          <td class="py-1.5 px-3 text-right text-[10px] text-stone-400 font-semibold">
+                            @if (group.subtotalStandard > group.subtotalDiscounted) {
+                              Saved {{ formatCurrency(group.subtotalStandard - group.subtotalDiscounted) }}
+                            }
+                          </td>
+                          <td class="py-1.5 px-3 text-right text-[11px] text-stone-500 font-semibold">{{ formatCurrency(group.subtotalStandard) }}</td>
+                          <td class="py-1.5 px-3 text-right text-[11px] font-extrabold text-stone-900">{{ formatCurrency(group.subtotalDiscounted) }}</td>
+                        </tr>
                       }
                     }
                   </tbody>
                 </table>
               </div>
 
-              <!-- Woodwork Subtotal Line -->
-              <div class="flex justify-between items-center py-2 px-4 bg-stone-100 rounded-lg text-xs font-bold text-stone-900 mb-4">
-                <span>WOODWORK BASE SUB-TOTAL:</span>
+              <!-- Subtotal Line -->
+              <div [class]="themeStyles().subtotalBarClass">
+                <span>{{ baseLabel }}</span>
                 <div class="space-x-6">
-                  <span class="text-stone-500">Standard: {{ formatCurrency(woodworkScope()!.subtotalStandard) }}</span>
-                  <span class="text-amber-950 text-sm">Discounted: {{ formatCurrency(woodworkScope()!.subtotalDiscounted) }}</span>
+                  <span class="opacity-75">Standard: {{ formatCurrency(ws.subtotalStandard) }}</span>
+                  <span class="text-sm font-extrabold">Discounted: {{ formatCurrency(ws.subtotalDiscounted) }}</span>
                 </div>
               </div>
 
               <!-- Extras & Fixed Charges Table -->
-              <div class="border border-stone-200 rounded-xl overflow-hidden mb-4">
-                <div class="bg-stone-100 px-4 py-2 border-b border-stone-200 font-bold text-stone-800 uppercase text-[10px] tracking-wider">
+              <div [class]="themeStyles().subTableBoxClass">
+                <div [class]="themeStyles().subTableTitleClass">
                   Extras &amp; Fixed Installation Charges
                 </div>
                 <table class="w-full text-left text-xs">
                   <tbody class="divide-y divide-stone-100">
-                    @for (line of modularAddonLines(); track line.id; let idx = $index) {
+                    @for (line of addonLines; track line.id; let idx = $index) {
                       <tr>
                         <td class="py-2 px-4 text-stone-700">{{ idx + 1 }}. {{ line.label }}</td>
                         <td class="py-2 px-4 text-stone-500">{{ formatAddonSpec(line) }}</td>
                         <td class="py-2 px-4 text-right font-semibold text-stone-900">{{ formatCurrency(line.total) }}</td>
                       </tr>
                     }
-                    <tr>
-                      <td class="py-2 px-4 text-stone-700">Counter top, granite, dado tiles</td>
-                      <td class="py-2 px-4 text-stone-400 italic">Client scope / Provided by civil contractor</td>
-                      <td class="py-2 px-4 text-right text-stone-400">Client scope (₹0)</td>
-                    </tr>
+                    @if (includeClientNote) {
+                      <tr>
+                        <td class="py-2 px-4 text-stone-700">Counter top, granite, dado tiles</td>
+                        <td class="py-2 px-4 text-stone-400 italic">Client scope / Provided by civil contractor</td>
+                        <td class="py-2 px-4 text-right text-stone-400">Client scope (₹0)</td>
+                      </tr>
+                    }
                     <tr class="bg-stone-50 font-bold">
                       <td colspan="2" class="py-2 px-4 text-stone-900">TOTAL EXTRAS &amp; CHARGES:</td>
-                      <td class="py-2 px-4 text-right text-stone-900">{{ formatCurrency(woodworkScope()!.extrasTotal) }}</td>
+                      <td class="py-2 px-4 text-right text-stone-900">{{ formatCurrency(ws.extrasTotal) }}</td>
                     </tr>
                   </tbody>
                 </table>
               </div>
 
-              <!-- Modular Totals Summary Block -->
+              <!-- Totals Summary Block -->
               <div class="bg-stone-50 rounded-xl p-4 border border-stone-200 text-xs">
                 <div class="space-y-1.5">
                   <div class="flex justify-between">
-                    <span class="text-stone-600">Total (Woodwork Base + Extras):</span>
+                    <span class="text-stone-600">Total (Base + Extras):</span>
                     <div class="space-x-4">
-                      <span class="text-stone-400 line-through">{{ formatCurrency(woodworkScope()!.totalStandard) }}</span>
-                      <span class="font-bold text-stone-900">{{ formatCurrency(woodworkScope()!.totalDiscounted) }}</span>
+                      <span class="text-stone-400 line-through">{{ formatCurrency(ws.totalStandard) }}</span>
+                      <span class="font-bold text-stone-900">{{ formatCurrency(ws.totalDiscounted) }}</span>
                     </div>
                   </div>
                   <div class="flex justify-between">
-                    <span class="text-stone-600">GST ({{ woodworkScope()!.gstPercent }}%):</span>
+                    <span class="text-stone-600">GST ({{ ws.gstPercent }}%):</span>
                     <div class="space-x-4">
-                      <span class="text-stone-400">{{ formatCurrency(woodworkScope()!.gstStandard) }}</span>
-                      <span class="font-bold text-stone-900">{{ formatCurrency(woodworkScope()!.gstDiscounted) }}</span>
+                      <span class="text-stone-400">{{ formatCurrency(ws.gstStandard) }}</span>
+                      <span class="font-bold text-stone-900">{{ formatCurrency(ws.gstDiscounted) }}</span>
                     </div>
                   </div>
                   <div class="flex justify-between text-sm font-extrabold pt-2 border-t border-stone-300">
-                    <span class="text-stone-900">MODULAR GRAND TOTAL:</span>
+                    <span class="text-stone-900">{{ grandLabel }}</span>
                     <div class="space-x-4">
-                      <span class="text-stone-400 line-through text-xs font-semibold">{{ formatCurrency(woodworkScope()!.grandTotalStandard) }}</span>
-                      <span class="text-amber-950 text-base font-extrabold">{{ formatCurrency(woodworkScope()!.grandTotalDiscounted) }}</span>
+                      <span class="text-stone-400 line-through text-xs font-semibold">{{ formatCurrency(ws.grandTotalStandard) }}</span>
+                      <span class="text-amber-950 text-base font-extrabold">{{ formatCurrency(ws.grandTotalDiscounted) }}</span>
                     </div>
                   </div>
                   <div class="flex justify-between text-emerald-800 font-bold pt-1 text-[11px]">
-                    <span>YOU SAVE ON MODULAR WORK:</span>
-                    <span>{{ formatCurrency(woodworkScope()!.savingsTotal) }}</span>
+                    <span>{{ savingsLabel }}</span>
+                    <span>{{ formatCurrency(ws.savingsTotal) }}</span>
                   </div>
                 </div>
               </div>
             </div>
           }
-        }
+        </ng-template>
+
+        <!-- Reusable Catalog Scope Printable Section (Accessories / Appliances / Others) -->
+        <ng-template #catalogScopePrintSection let-items let-title="title" let-subtitle="subtitle" let-totalLabel="totalLabel" let-scopeTotal="scopeTotal" let-note="note">
+          <div class="mb-10">
+            <div [class]="themeStyles().sectionHeaderClass">
+              <div [class]="themeStyles().sectionTitleRowClass">
+                <span [class]="themeStyles().sectionDotClass"></span>
+                <h3 [class]="themeStyles().sectionTitleClass">{{ title }}</h3>
+              </div>
+              <span [class]="themeStyles().sectionSubtitleClass">{{ subtitle }}</span>
+            </div>
+
+            <div [class]="themeStyles().tableBoxClass">
+              <table class="w-full text-left text-xs">
+                <thead [class]="themeStyles().tableHeadClass">
+                  <tr>
+                    <th class="py-2.5 px-3 w-8">#</th>
+                    <th class="py-2.5 px-4">Item</th>
+                    <th class="py-2.5 px-4">Specification &amp; Description</th>
+                    <th class="py-2.5 px-3 text-right w-24">Rate (₹)</th>
+                    <th class="py-2.5 px-3 text-center w-20">Qty</th>
+                    <th class="py-2.5 px-4 text-right w-28 font-bold">Amount (₹)</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-stone-100">
+                  @for (acc of items; track acc.id; let idx = $index) {
+                    <tr>
+                      <td class="py-2 px-3 text-stone-400 font-mono">{{ idx + 1 }}</td>
+                      <td class="py-2 px-4 font-bold text-stone-900">{{ acc.name }}</td>
+                      <td class="py-2 px-4 text-stone-600">{{ acc.description }}</td>
+                      <td class="py-2 px-3 text-right text-stone-600">₹{{ acc.rate.toLocaleString('en-IN') }}</td>
+                      <td class="py-2 px-3 text-center font-bold text-stone-900">{{ acc.quantity }}</td>
+                      <td class="py-2 px-4 text-right font-extrabold text-stone-900">{{ formatCurrency(acc.total) }}</td>
+                    </tr>
+                  }
+                  <tr class="bg-stone-50 font-bold border-t border-stone-200">
+                    <td colspan="5" class="py-2 px-4 text-stone-900">{{ totalLabel }}</td>
+                    <td class="py-2 px-4 text-right text-stone-900 font-extrabold text-sm">{{ formatCurrency(scopeTotal) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            @if (note) {
+              <p class="text-[11px] text-stone-500 italic">{{ note }}</p>
+            }
+          </div>
+        </ng-template>
 
         <!-- ============================================================== -->
-        <!-- 2. FALSE CEILING SECTION                                       -->
+        <!-- 1. FALSE CEILING SECTION                                       -->
         <!-- ============================================================== -->
         @if ((previewFilter() === 'ALL' || previewFilter() === 'CEILING') && project()?.scopes?.falseCeiling) {
           @if (falseCeilingScope()) {
             <div class="mb-10 print-page-break">
-              <div class="flex items-center justify-between pb-2 border-b-2 border-stone-800 mb-3">
-                <div class="flex items-center gap-2">
-                  <span class="w-2.5 h-2.5 rounded-full bg-amber-900"></span>
-                  <h3 class="text-sm font-bold uppercase tracking-wider text-stone-900">Scope 2: False Ceiling Quotation</h3>
+              <div [class]="themeStyles().sectionHeaderClass">
+                <div [class]="themeStyles().sectionTitleRowClass">
+                  <span [class]="themeStyles().sectionDotClass"></span>
+                  <h3 [class]="themeStyles().sectionTitleClass">Scope 1: False Ceiling Quotation</h3>
                 </div>
-                <span class="text-xs font-semibold text-stone-500">10% Wastage Rounded to 10 sft</span>
+                <span [class]="themeStyles().sectionSubtitleClass">10% Wastage Rounded to 10 sft</span>
               </div>
 
               <!-- Ceiling Rooms Table -->
-              <div class="overflow-x-auto border border-stone-200 rounded-xl mb-4">
+              <div [class]="themeStyles().tableBoxClass">
                 <table class="w-full text-left text-xs">
-                  <thead class="bg-stone-100 text-[10px] uppercase font-bold text-stone-700 tracking-wider border-b border-stone-200">
+                  <thead [class]="themeStyles().tableHeadClass">
                     <tr>
                       <th class="py-2.5 px-3 w-8">#</th>
                       <th class="py-2.5 px-3">Room Space</th>
-                      <th class="py-2.5 px-2 text-center w-16">L (ft)</th>
-                      <th class="py-2.5 px-2 text-center w-16">W (ft)</th>
-                      <th class="py-2.5 px-2 text-center w-20">Gross (sft)</th>
+                      <th class="py-2.5 px-2 text-center w-16">Length (ft)</th>
+                      <th class="py-2.5 px-2 text-center w-16">Width (ft)</th>
+                      <th class="py-2.5 px-2 text-center w-20">Area</th>
                       <th class="py-2.5 px-2 text-center w-24">Billable (+10%)</th>
-                      <th class="py-2.5 px-2 text-center w-16">RFT</th>
-                      <th class="py-2.5 px-2 text-center w-20">Adj (sft)</th>
+                      <th class="py-2.5 px-2 text-center w-16">Iterations</th>
+                      <th class="py-2.5 px-2 text-center w-20">Total RFT</th>
                       <th class="py-2.5 px-2 text-right w-20">Rate (₹)</th>
-                      <th class="py-2.5 px-3 text-right w-24">Amount (₹)</th>
+                      <th class="py-2.5 px-3 text-right w-28">Total Amount (₹)</th>
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-stone-100">
@@ -384,35 +617,66 @@ import addonsData from '../../data/addons.json';
                         <td class="py-2 px-2 text-center text-stone-500 font-mono">{{ r.grossArea }}</td>
                         <td class="py-2 px-2 text-center font-bold text-stone-900 font-mono">{{ r.billableSft }}</td>
                         <td class="py-2 px-2 text-center text-stone-600">{{ r.rft || '-' }}</td>
-                        <td class="py-2 px-2 text-center text-amber-900 font-medium">{{ r.manualAdjustmentSft !== 0 ? r.manualAdjustmentSft : '-' }}</td>
+                        <td class="py-2 px-2 text-center text-amber-900 font-medium">{{ calcPreviewRoomTotalRft(r) || '-' }}</td>
                         <td class="py-2 px-2 text-right text-stone-600">₹{{ r.rate }}</td>
                         <td class="py-2 px-3 text-right font-bold text-stone-900">{{ formatCurrency(r.total) }}</td>
                       </tr>
                     }
                     <tr class="bg-stone-50 font-bold border-t border-stone-200">
-                      <td colspan="5" class="py-2 px-3 text-stone-900 uppercase text-[10px]">Room Ceilings Total:</td>
+                      <td colspan="5" class="py-2 px-3 text-stone-900 uppercase text-[10px]">
+                        Room Ceilings Total
+                        @if ((falseCeilingScope()!.discountPercent ?? 0) > 0) {
+                          <span class="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">{{ falseCeilingScope()!.discountPercent }}% Discount Applied</span>
+                        }
+                        :
+                      </td>
                       <td class="py-2 px-2 text-center font-mono text-stone-900">{{ falseCeilingScope()!.totalBillableSft }} sft</td>
-                      <td colspan="3"></td>
-                      <td class="py-2 px-3 text-right text-stone-900">{{ formatCurrency(falseCeilingScope()!.roomsTotal) }}</td>
+                      <td></td>
+                      <td class="py-2 px-2 text-center font-mono text-amber-900">{{ previewCeilingTotalRft() }} rft</td>
+                      <td></td>
+                      <td class="py-2 px-3 text-right text-stone-900">
+                        @if ((falseCeilingScope()!.discountPercent ?? 0) > 0 && (falseCeilingScope()!.roomsTotalStandard ?? 0) > 0) {
+                          <span class="text-stone-400 line-through font-medium mr-1.5">{{ formatCurrency(falseCeilingScope()!.roomsTotalStandard!) }}</span>
+                          <span class="text-emerald-800 font-extrabold">{{ formatCurrency(falseCeilingScope()!.roomsTotal) }}</span>
+                        } @else {
+                          <span>{{ formatCurrency(falseCeilingScope()!.roomsTotal) }}</span>
+                        }
+                      </td>
                     </tr>
                   </tbody>
                 </table>
               </div>
 
               <!-- Derived Technical Lines Table -->
-              <div class="border border-stone-200 rounded-xl overflow-hidden mb-4">
+              <div [class]="themeStyles().subTableBoxClass">
+                <div [class]="themeStyles().subTableTitleClass">
+                  Derived Technical Charges &amp; Electrical Schedule
+                </div>
                 <table class="w-full text-left text-xs">
                   <tbody class="divide-y divide-stone-100">
                     @for (line of ceilingAddonLines(); track line.id; let idx = $index) {
                       <tr>
                         <td class="py-2 px-4 text-stone-700">{{ idx + 1 }}. {{ line.label }}</td>
-                        <td class="py-2 px-4 text-stone-500">{{ formatAddonSpec(line, falseCeilingScope()!.totalBillableSft) }}</td>
+                        <td class="py-2 px-4 text-stone-500">{{ formatAddonSpec(line, (falseCeilingScope()!.totalBillableSft || 0) + previewCeilingTotalRft()) }}</td>
                         <td class="py-2 px-4 text-right font-semibold text-stone-900">{{ formatCurrency(line.total) }}</td>
+                      </tr>
+                    }
+                    @if (falseCeilingScope()!.gstPercent > 0) {
+                      <tr class="bg-stone-50/70">
+                        <td colspan="2" class="py-2 px-4 text-stone-700 font-semibold">GST ({{ falseCeilingScope()!.gstPercent }}%):</td>
+                        <td class="py-2 px-4 text-right font-semibold text-stone-900">{{ formatCurrency(falseCeilingScope()!.gstAmount) }}</td>
                       </tr>
                     }
                     <tr class="bg-stone-50 font-bold border-t border-stone-200">
                       <td colspan="2" class="py-2 px-4 text-stone-900">FALSE CEILING GRAND TOTAL:</td>
-                      <td class="py-2 px-4 text-right text-stone-900 text-sm font-extrabold">{{ formatCurrency(falseCeilingScope()!.grandTotal) }}</td>
+                      <td class="py-2 px-4 text-right text-stone-900 text-sm font-extrabold">
+                        @if ((falseCeilingScope()!.discountPercent ?? 0) > 0 && (falseCeilingScope()!.grandTotalStandard ?? 0) > falseCeilingScope()!.grandTotal) {
+                          <span class="text-stone-400 line-through text-xs font-semibold mr-2">{{ formatCurrency(falseCeilingScope()!.grandTotalStandard!) }}</span>
+                          <span class="text-amber-950">{{ formatCurrency(falseCeilingScope()!.grandTotal) }}</span>
+                        } @else {
+                          <span>{{ formatCurrency(falseCeilingScope()!.grandTotal) }}</span>
+                        }
+                      </td>
                     </tr>
                   </tbody>
                 </table>
@@ -422,86 +686,145 @@ import addonsData from '../../data/addons.json';
         }
 
         <!-- ============================================================== -->
-        <!-- 3. ACCESSORIES SECTION                                         -->
+        <!-- 2. MANUAL WORKS SECTION                                        -->
+        <!-- ============================================================== -->
+        @if ((previewFilter() === 'ALL' || previewFilter() === 'MANUAL_WORKS') && hasManualWorksContent()) {
+          <ng-container *ngTemplateOutlet="workScopePrintSection; context: {
+            $implicit: manualWorksScope(),
+            title: 'Scope 2: Manual Works Quotation',
+            addonLines: manualWorksAddonLines(),
+            includeClientNote: false,
+            baseLabel: 'MANUAL WORKS BASE SUB-TOTAL:',
+            grandLabel: 'MANUAL WORKS GRAND TOTAL:',
+            savingsLabel: 'YOU SAVE ON MANUAL WORKS:'
+          }" />
+        }
+
+        <!-- ============================================================== -->
+        <!-- 3. MODULAR WOODWORK SECTION                                    -->
+        <!-- ============================================================== -->
+        @if (previewFilter() === 'ALL' || previewFilter() === 'MODULAR') {
+          <ng-container *ngTemplateOutlet="workScopePrintSection; context: {
+            $implicit: woodworkScope(),
+            title: 'Scope 3: Modular Woodwork Quotation',
+            addonLines: modularAddonLines(),
+            includeClientNote: true,
+            baseLabel: 'WOODWORK BASE SUB-TOTAL:',
+            grandLabel: 'MODULAR GRAND TOTAL:',
+            savingsLabel: 'YOU SAVE ON MODULAR WORK:'
+          }" />
+        }
+
+        <!-- ============================================================== -->
+        <!-- 4. ACCESSORIES SECTION                                         -->
         <!-- ============================================================== -->
         @if ((previewFilter() === 'ALL' || previewFilter() === 'ACCESSORIES') && project()?.scopes?.accessories && hasSelectedAccessories()) {
-          @if (accessoryScope()) {
-            <div class="mb-10">
-              <div class="flex items-center justify-between pb-2 border-b-2 border-stone-800 mb-3">
-                <div class="flex items-center gap-2">
-                  <span class="w-2.5 h-2.5 rounded-full bg-amber-900"></span>
-                  <h3 class="text-sm font-bold uppercase tracking-wider text-stone-900">Scope 3: Modular Kitchen Accessories</h3>
-                </div>
-                <span class="text-xs font-semibold text-stone-500">Transferred into Modular Extras</span>
-              </div>
-
-              <div class="border border-stone-200 rounded-xl overflow-hidden mb-3">
-                <table class="w-full text-left text-xs">
-                  <thead class="bg-stone-100 text-[10px] uppercase font-bold text-stone-700 tracking-wider border-b border-stone-200">
-                    <tr>
-                      <th class="py-2.5 px-3 w-8">#</th>
-                      <th class="py-2.5 px-4">Accessory Item</th>
-                      <th class="py-2.5 px-4">Specification &amp; Description</th>
-                      <th class="py-2.5 px-3 text-right w-24">Rate (₹)</th>
-                      <th class="py-2.5 px-3 text-center w-20">Qty</th>
-                      <th class="py-2.5 px-4 text-right w-28 font-bold text-stone-900">Amount (₹)</th>
-                    </tr>
-                  </thead>
-                  <tbody class="divide-y divide-stone-100">
-                    @for (acc of selectedAccessories(); track acc.id; let idx = $index) {
-                      <tr>
-                        <td class="py-2 px-3 text-stone-400 font-mono">{{ idx + 1 }}</td>
-                        <td class="py-2 px-4 font-bold text-stone-900">{{ acc.name }}</td>
-                        <td class="py-2 px-4 text-stone-600">{{ acc.description }}</td>
-                        <td class="py-2 px-3 text-right text-stone-600">₹{{ acc.rate.toLocaleString('en-IN') }}</td>
-                        <td class="py-2 px-3 text-center font-bold text-stone-900">{{ acc.quantity }}</td>
-                        <td class="py-2 px-4 text-right font-extrabold text-stone-900">{{ formatCurrency(acc.total) }}</td>
-                      </tr>
-                    }
-                    <tr class="bg-stone-50 font-bold border-t border-stone-200">
-                      <td colspan="5" class="py-2 px-4 text-stone-900">ACCESSORIES TOTAL:</td>
-                      <td class="py-2 px-4 text-right text-stone-900 font-extrabold text-sm">{{ formatCurrency(accessoryScope()!.total) }}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-              <p class="text-[11px] text-stone-500 italic">
-                * Note: Accessories total flows into the MODULAR WORK quotation as line item "Accessories".
-              </p>
-            </div>
-          }
+          <ng-container *ngTemplateOutlet="catalogScopePrintSection; context: {
+            $implicit: selectedAccessories(),
+            title: 'Scope 4: Modular Kitchen Accessories',
+            subtitle: 'Included in Consolidated Quote Total',
+            totalLabel: 'ACCESSORIES TOTAL:',
+            scopeTotal: accessoryScope()!.total,
+            note: ''
+          }" />
         }
 
         <!-- ============================================================== -->
-        <!-- 4. CONSOLIDATED SCOPE BREAKDOWN & PAYMENT SCHEDULE             -->
+        <!-- 5. APPLIANCES SECTION                                          -->
         <!-- ============================================================== -->
-        <div class="mb-8 p-5 rounded-2xl bg-stone-900 text-white">
-          <div class="flex items-center justify-between pb-3 border-b border-stone-800 mb-4">
-            <h3 class="text-xs font-bold uppercase tracking-wider text-amber-400">Total Project Scope Investment</h3>
-            <span class="text-xs text-stone-400">Values inclusive of all extras &amp; 18% GST</span>
+        @if ((previewFilter() === 'ALL' || previewFilter() === 'APPLIANCES') && project()?.scopes?.appliances && hasSelectedAppliances()) {
+          <ng-container *ngTemplateOutlet="catalogScopePrintSection; context: {
+            $implicit: selectedAppliances(),
+            title: 'Scope 5: Kitchen & Home Appliances',
+            subtitle: 'Included in Consolidated Quote Total',
+            totalLabel: 'APPLIANCES TOTAL:',
+            scopeTotal: appliancesScope()!.total,
+            note: ''
+          }" />
+        }
+
+        <!-- ============================================================== -->
+        <!-- 6. OTHERS SECTION                                              -->
+        <!-- ============================================================== -->
+        @if ((previewFilter() === 'ALL' || previewFilter() === 'OTHERS') && project()?.scopes?.others && hasSelectedOthers()) {
+          <ng-container *ngTemplateOutlet="catalogScopePrintSection; context: {
+            $implicit: selectedOthers(),
+            title: 'Scope 6: Other Works & Bought-out Items',
+            subtitle: 'Included in Consolidated Quote Total',
+            totalLabel: 'OTHERS TOTAL:',
+            scopeTotal: othersScope()!.total,
+            note: ''
+          }" />
+        }
+
+        <!-- ============================================================== -->
+        <!-- 7. CONSOLIDATED SCOPE BREAKDOWN & PAYMENT SCHEDULE             -->
+        <!-- ============================================================== -->
+        <div [class]="themeStyles().summaryBannerClass">
+          <div class="flex items-center justify-between pb-3 border-b border-white/15 mb-4">
+            <h3 [class]="'text-xs font-bold uppercase tracking-wider ' + themeStyles().summaryAccentClass">Total Project Scope Investment</h3>
+            <span class="text-xs text-stone-300">Values inclusive of all extras &amp; GST</span>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs mb-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs mb-4">
             <div>
-              <span class="text-stone-400">1. Modular Woodwork:</span>
-              <p class="text-lg font-bold text-white mt-0.5">{{ formatCurrency(woodworkScope()?.grandTotalDiscounted || 0) }}</p>
-              <p class="text-[10px] text-stone-400 line-through">Std: {{ formatCurrency(woodworkScope()?.grandTotalStandard || 0) }}</p>
-            </div>
-            <div>
-              <span class="text-stone-400">2. False Ceiling Work:</span>
+              <span class="text-stone-400">1. False Ceiling Work:</span>
               @if (project()?.scopes?.falseCeiling) {
                 <p class="text-lg font-bold text-white mt-0.5">{{ formatCurrency(falseCeilingScope()?.grandTotal || 0) }}</p>
-                <p class="text-[10px] text-stone-400">{{ falseCeilingScope()?.totalBillableSft }} sft coverage</p>
+                @if ((falseCeilingScope()?.discountPercent ?? 0) > 0 && (falseCeilingScope()?.grandTotalStandard ?? 0) > (falseCeilingScope()?.grandTotal ?? 0)) {
+                  <p class="text-[10px] text-stone-400 line-through">Std: {{ formatCurrency(falseCeilingScope()!.grandTotalStandard!) }}</p>
+                } @else {
+                  <p class="text-[10px] text-stone-400">{{ falseCeilingScope()?.totalBillableSft }} sft coverage</p>
+                }
               } @else {
                 <p class="text-lg font-bold text-stone-500 mt-0.5">Not Selected</p>
                 <p class="text-[10px] text-stone-500">Excluded from quote</p>
               }
             </div>
             <div>
-              <span class="text-stone-400">3. Kitchen Accessories:</span>
+              <span class="text-stone-400">2. Manual Works:</span>
+              @if (hasManualWorksContent()) {
+                <p class="text-lg font-bold text-white mt-0.5">{{ formatCurrency(manualWorksScope()?.grandTotalDiscounted || 0) }}</p>
+                @if ((manualWorksScope()?.savingsTotal || 0) > 0) {
+                  <p class="text-[10px] text-stone-400 line-through">Std: {{ formatCurrency(manualWorksScope()?.grandTotalStandard || 0) }}</p>
+                }
+              } @else {
+                <p class="text-lg font-bold text-stone-500 mt-0.5">Not Added</p>
+                <p class="text-[10px] text-stone-500">₹0 in quote</p>
+              }
+            </div>
+            <div>
+              <span class="text-stone-400">3. Modular Woodwork:</span>
+              <p class="text-lg font-bold text-white mt-0.5">{{ formatCurrency(woodworkScope()?.grandTotalDiscounted || 0) }}</p>
+              @if ((woodworkScope()?.savingsTotal || 0) > 0) {
+                <p class="text-[10px] text-stone-400 line-through">Std: {{ formatCurrency(woodworkScope()?.grandTotalStandard || 0) }}</p>
+              }
+            </div>
+            <div>
+              <span class="text-stone-400">4. Kitchen Accessories:</span>
               @if (project()?.scopes?.accessories && (accessoryScope()?.total || 0) > 0) {
                 <p class="text-lg font-bold text-white mt-0.5">{{ formatCurrency(accessoryScope()?.total || 0) }}</p>
-                <p class="text-[10px] text-emerald-400 font-medium">Included in Scope 1</p>
+                <p class="text-[10px] text-stone-400">{{ selectedAccessories().length }} items</p>
+              } @else {
+                <p class="text-lg font-bold text-stone-500 mt-0.5">Not Selected</p>
+                <p class="text-[10px] text-stone-500">Excluded from quote</p>
+              }
+            </div>
+            <div>
+              <span class="text-stone-400">5. Appliances:</span>
+              @if (project()?.scopes?.appliances && (appliancesScope()?.total || 0) > 0) {
+                <p class="text-lg font-bold text-white mt-0.5">{{ formatCurrency(appliancesScope()?.total || 0) }}</p>
+                <p class="text-[10px] text-stone-400">{{ selectedAppliances().length }} items</p>
+              } @else {
+                <p class="text-lg font-bold text-stone-500 mt-0.5">Not Selected</p>
+                <p class="text-[10px] text-stone-500">Excluded from quote</p>
+              }
+            </div>
+            <div>
+              <span class="text-stone-400">6. Others:</span>
+              @if (project()?.scopes?.others && (othersScope()?.total || 0) > 0) {
+                <p class="text-lg font-bold text-white mt-0.5">{{ formatCurrency(othersScope()?.total || 0) }}</p>
+                <p class="text-[10px] text-stone-400">{{ selectedOthers().length }} items</p>
               } @else {
                 <p class="text-lg font-bold text-stone-500 mt-0.5">Not Selected</p>
                 <p class="text-[10px] text-stone-500">Excluded from quote</p>
@@ -509,22 +832,24 @@ import addonsData from '../../data/addons.json';
             </div>
           </div>
 
-          <div class="pt-4 border-t border-stone-800 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+          <div class="pt-4 border-t border-white/15 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
             <div>
-              <span class="text-stone-400 text-xs uppercase font-bold">Consolidated Contract Value:</span>
-              <p class="text-2xl font-extrabold text-amber-400">{{ formatCurrency(combinedTotals().combinedGrandTotal) }}</p>
+              <span class="text-stone-300 text-xs uppercase font-bold">Consolidated Contract Value:</span>
+              <p [class]="'text-2xl font-extrabold ' + themeStyles().summaryAccentClass">{{ formatCurrency(combinedTotals().combinedGrandTotal) }}</p>
             </div>
             <div class="sm:text-right">
-              <span class="inline-block px-3 py-1 rounded-lg bg-emerald-950 border border-emerald-500/40 text-emerald-300 font-bold text-xs">
-                Total Savings: {{ formatCurrency(combinedTotals().savingsAmount) }}
-              </span>
+              @if (combinedTotals().savingsAmount > 0) {
+                <span class="inline-block px-3 py-1 rounded-lg bg-emerald-950 border border-emerald-500/40 text-emerald-300 font-bold text-xs">
+                  Total Savings: {{ formatCurrency(combinedTotals().savingsAmount) }}
+                </span>
+              }
             </div>
           </div>
         </div>
 
         <!-- PAYMENT SCHEDULE TABLE -->
-        <div class="mb-8 border border-stone-200 rounded-xl overflow-hidden">
-          <div class="bg-stone-100 px-4 py-2.5 border-b border-stone-200 font-bold text-stone-800 uppercase text-[10px] tracking-wider">
+        <div [class]="themeStyles().subTableBoxClass + ' !mb-8'">
+          <div [class]="themeStyles().subTableTitleClass">
             Commercial Payment Milestone Schedule
           </div>
           <table class="w-full text-left text-xs">
@@ -547,7 +872,7 @@ import addonsData from '../../data/addons.json';
         <!-- BANK DETAILS & T&C -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8 text-xs">
           <!-- Bank Details -->
-          <div class="p-4 rounded-xl bg-stone-50 border border-stone-200">
+          <div [class]="themeStyles().infoCardClass">
             <p class="font-bold text-stone-900 text-xs uppercase tracking-wider mb-2">NEFT / RTGS BANK TRANSFER DETAILS</p>
             <p class="text-stone-700"><strong>Bank Name:</strong> {{ settings().bankName || 'HDFC Bank' }}</p>
             <p class="text-stone-700 mt-0.5"><strong>Account Name:</strong> {{ settings().companyName }}</p>
@@ -558,7 +883,7 @@ import addonsData from '../../data/addons.json';
           </div>
 
           <!-- Material Spec Summary -->
-          <div class="p-4 rounded-xl bg-stone-50 border border-stone-200">
+          <div [class]="themeStyles().infoCardClass">
             <p class="font-bold text-stone-900 text-xs uppercase tracking-wider mb-2">MATERIAL SPECIFICATION STANDARDS</p>
             <ul class="space-y-1 text-stone-600 list-disc list-inside">
               <li><strong>Carcass:</strong> 100% BWP Marine Plywood for wet zones; HDHMR / BWP for dry zones.</li>
@@ -571,7 +896,7 @@ import addonsData from '../../data/addons.json';
         </div>
 
         <!-- TERMS & CONDITIONS LIST -->
-        <div class="mb-10 text-[11px] text-stone-600 bg-stone-50/60 p-4 rounded-xl border border-stone-200">
+        <div [class]="themeStyles().termsCardClass">
           <p class="font-bold text-stone-900 uppercase tracking-wider text-xs mb-2">TERMS &amp; CONDITIONS</p>
           <ol class="space-y-1 list-decimal list-inside">
             @for (t of settings().termsAndConditions; track t) {
@@ -581,16 +906,16 @@ import addonsData from '../../data/addons.json';
         </div>
 
         <!-- SIGNATURES BLOCK -->
-        <div class="pt-8 border-t-2 border-stone-300 grid grid-cols-2 gap-8 text-xs">
-          <div>
+        <div [class]="themeStyles().signatureGridClass">
+          <div [class]="themeStyles().signatureLeftClass">
             <div class="h-16 border-b border-dashed border-stone-400 mb-2"></div>
             <p class="font-bold text-stone-900">Customer Acceptance &amp; Sign-off</p>
             <p class="text-stone-500 text-[10px]">Name: {{ project()?.client?.name || 'Authorized Signatory' }}</p>
             <p class="text-stone-400 text-[10px]">Date:</p>
           </div>
-          <div class="text-right">
+          <div [class]="themeStyles().signatureRightClass">
             <div class="h-16 border-b border-dashed border-stone-400 mb-2"></div>
-            <p class="font-bold text-stone-900">For LA ITALIYA (Hyderabad)</p>
+            <p class="font-bold text-stone-900">For {{ settings().companyName }}</p>
             <p class="text-stone-500 text-[10px]">Authorized Design Studio Signatory</p>
             <p class="text-stone-400 text-[10px]">Company Stamp &amp; Signature</p>
           </div>
@@ -614,24 +939,149 @@ export class PreviewPageComponent implements OnInit {
 
   projectId = signal<string>('');
   isGeneratingPdf = signal<boolean>(false);
-  previewFilter = signal<'ALL' | 'MODULAR' | 'CEILING' | 'ACCESSORIES'>('ALL');
+  previewFilter = signal<'ALL' | 'CEILING' | 'MANUAL_WORKS' | 'MODULAR' | 'ACCESSORIES' | 'APPLIANCES' | 'OTHERS'>('ALL');
 
   statuses: Array<'Draft' | 'Sent' | 'Approved'> = ['Draft', 'Sent', 'Approved'];
+  readonly pdfThemes: Array<{ id: QuotationPdfTheme; label: string; icon: string; description: string }> = [
+    { id: 'LEFT', label: 'Classic Left', icon: 'AlignLeft', description: 'Left-aligned company header with warm gold & charcoal styling' },
+    { id: 'CENTER', label: 'Center Align', icon: 'AlignCenter', description: 'Centered royal header, centered titles & champagne highlights' },
+    { id: 'RIGHT', label: 'Right Align', icon: 'AlignRight', description: 'Right-aligned company header with architectural slate palette' },
+    { id: 'EXECUTIVE', label: 'Executive Banner', icon: 'LayoutTemplate', description: 'Full-width dark hero header with framed gold accent sections' },
+  ];
 
   project = computed(() => this.projectService.getProject(this.projectId()));
   settings = computed(() => this.settingsService.settings());
+  selectedTheme = computed<QuotationPdfTheme>(() => this.project()?.pdfTheme ?? 'LEFT');
+
+  themeStyles = computed(() => {
+    switch (this.selectedTheme()) {
+      case 'CENTER':
+        return {
+          docShellClass: 'bg-white rounded-2xl shadow-card max-w-5xl mx-auto p-8 sm:p-10 font-sans text-xs border-2 border-amber-200 border-t-4 border-t-amber-800',
+          sectionHeaderClass: 'flex flex-col items-center text-center gap-0.5 pb-2 border-b-2 border-amber-800/60 mb-3',
+          sectionTitleRowClass: 'flex items-center justify-center gap-2',
+          sectionDotClass: 'w-2 h-2 rounded-full bg-amber-800',
+          sectionTitleClass: 'text-sm font-bold uppercase tracking-wider text-amber-950',
+          sectionSubtitleClass: 'text-[11px] font-semibold text-amber-800',
+          tableBoxClass: 'overflow-x-auto border border-amber-200 rounded-xl mb-4',
+          tableHeadClass: 'bg-amber-900 text-[10px] uppercase font-bold text-amber-50 tracking-wider border-b border-amber-900',
+          roomRowClass: 'bg-amber-50/70 font-bold text-amber-950 border-t border-amber-200',
+          groupRowClass: 'bg-stone-50 text-amber-950 font-semibold text-[11px]',
+          subtotalBarClass: 'flex justify-between items-center py-2 px-4 bg-amber-50 border border-amber-200 rounded-lg text-xs font-bold text-amber-950 mb-4',
+          subTableBoxClass: 'border border-amber-200 rounded-xl overflow-hidden mb-4',
+          subTableTitleClass: 'bg-amber-50/80 px-4 py-2 border-b border-amber-200 font-bold text-amber-950 uppercase text-[10px] tracking-wider text-center',
+          summaryBannerClass: 'mb-8 p-5 rounded-2xl bg-amber-950 text-white border-2 border-amber-700/60',
+          summaryAccentClass: 'text-amber-400',
+          infoCardClass: 'p-4 rounded-xl bg-amber-50/30 border border-amber-200 text-center',
+          termsCardClass: 'mb-10 text-[11px] text-stone-600 bg-amber-50/30 p-4 rounded-xl border border-amber-200',
+          signatureGridClass: 'pt-8 border-t-2 border-amber-300 grid grid-cols-2 gap-8 text-xs text-center',
+          signatureLeftClass: '',
+          signatureRightClass: '',
+        };
+      case 'RIGHT':
+        return {
+          docShellClass: 'bg-white rounded-xl shadow-card max-w-5xl mx-auto p-8 sm:p-10 font-sans text-xs border border-slate-200 border-t-4 border-t-slate-800',
+          sectionHeaderClass: 'flex items-center justify-between flex-row-reverse pb-2 border-b-2 border-slate-800 mb-3',
+          sectionTitleRowClass: 'flex items-center gap-2 flex-row-reverse border-r-4 border-slate-800 pr-2.5',
+          sectionDotClass: 'hidden',
+          sectionTitleClass: 'text-sm font-bold uppercase tracking-wider text-slate-900',
+          sectionSubtitleClass: 'text-xs font-semibold text-slate-500',
+          tableBoxClass: 'overflow-x-auto border border-slate-200 rounded-lg mb-4',
+          tableHeadClass: 'bg-slate-800 text-[10px] uppercase font-bold text-white tracking-wider border-b border-slate-800',
+          roomRowClass: 'bg-slate-100/90 font-bold text-slate-900 border-t border-slate-200',
+          groupRowClass: 'bg-slate-50/70 text-slate-800 font-semibold text-[11px]',
+          subtotalBarClass: 'flex justify-between items-center flex-row-reverse py-2 px-4 bg-slate-100 border border-slate-200 rounded-lg text-xs font-bold text-slate-900 mb-4',
+          subTableBoxClass: 'border border-slate-200 rounded-lg overflow-hidden mb-4',
+          subTableTitleClass: 'bg-slate-800 px-4 py-2 border-b border-slate-800 font-bold text-white uppercase text-[10px] tracking-wider text-right',
+          summaryBannerClass: 'mb-8 p-5 rounded-xl bg-slate-900 text-white',
+          summaryAccentClass: 'text-sky-300',
+          infoCardClass: 'p-4 rounded-lg bg-slate-50 border border-slate-200 text-right',
+          termsCardClass: 'mb-10 text-[11px] text-slate-600 bg-slate-50 p-4 rounded-lg border border-slate-200 text-right',
+          signatureGridClass: 'pt-8 border-t-2 border-slate-300 grid grid-cols-2 gap-8 text-xs',
+          signatureLeftClass: 'order-2 text-right',
+          signatureRightClass: 'order-1 text-left',
+        };
+      case 'EXECUTIVE':
+        return {
+          docShellClass: 'bg-white rounded-2xl shadow-card max-w-5xl mx-auto p-8 sm:p-10 font-sans text-xs border border-stone-300',
+          sectionHeaderClass: 'flex items-center justify-between px-4 py-2.5 rounded-lg bg-stone-900 text-white mb-3',
+          sectionTitleRowClass: 'flex items-center gap-2',
+          sectionDotClass: 'w-2.5 h-2.5 rounded-full bg-amber-400',
+          sectionTitleClass: 'text-sm font-bold uppercase tracking-wider text-white',
+          sectionSubtitleClass: 'text-xs font-semibold text-amber-300',
+          tableBoxClass: 'overflow-x-auto border border-stone-300 rounded-lg mb-4',
+          tableHeadClass: 'bg-stone-100 text-[10px] uppercase font-bold text-stone-900 tracking-wider border-b-2 border-stone-800',
+          roomRowClass: 'bg-stone-50 font-bold text-stone-900 border-t border-stone-300',
+          groupRowClass: 'bg-emerald-50/40 text-stone-800 font-semibold text-[11px]',
+          subtotalBarClass: 'flex justify-between items-center py-2 px-4 bg-stone-900 text-white rounded-lg text-xs font-bold mb-4',
+          subTableBoxClass: 'border border-stone-300 rounded-lg overflow-hidden mb-4',
+          subTableTitleClass: 'bg-stone-100 px-4 py-2 border-b-2 border-stone-800 font-bold text-stone-900 uppercase text-[10px] tracking-wider',
+          summaryBannerClass: 'mb-8 p-5 rounded-xl bg-stone-900 text-white border-2 border-amber-500',
+          summaryAccentClass: 'text-amber-400',
+          infoCardClass: 'p-4 rounded-r-xl bg-stone-50/80 border border-stone-200 border-l-4 border-l-amber-700',
+          termsCardClass: 'mb-10 text-[11px] text-stone-600 bg-stone-50/70 p-4 rounded-r-xl border border-stone-200 border-l-4 border-l-amber-700',
+          signatureGridClass: 'pt-6 grid grid-cols-2 gap-6 text-xs',
+          signatureLeftClass: 'p-4 rounded-xl bg-stone-50 border border-stone-200',
+          signatureRightClass: 'p-4 rounded-xl bg-stone-50 border border-stone-200 text-right',
+        };
+      default:
+        return {
+          docShellClass: 'bg-white rounded-2xl shadow-card max-w-5xl mx-auto p-8 sm:p-10 font-sans text-xs border border-stone-200',
+          sectionHeaderClass: 'flex items-center justify-between pb-2 border-b-2 border-stone-800 mb-3',
+          sectionTitleRowClass: 'flex items-center gap-2',
+          sectionDotClass: 'w-2.5 h-2.5 rounded-full bg-amber-900',
+          sectionTitleClass: 'text-sm font-bold uppercase tracking-wider text-stone-900',
+          sectionSubtitleClass: 'text-xs font-semibold text-stone-500',
+          tableBoxClass: 'overflow-x-auto border border-stone-200 rounded-xl mb-4',
+          tableHeadClass: 'bg-stone-100 text-[10px] uppercase font-bold text-stone-700 tracking-wider border-b border-stone-200',
+          roomRowClass: 'bg-stone-50/90 font-bold text-stone-900 border-t border-stone-200',
+          groupRowClass: 'bg-amber-50/40 text-stone-700 font-semibold text-[11px]',
+          subtotalBarClass: 'flex justify-between items-center py-2 px-4 bg-stone-100 rounded-lg text-xs font-bold text-stone-900 mb-4',
+          subTableBoxClass: 'border border-stone-200 rounded-xl overflow-hidden mb-4',
+          subTableTitleClass: 'bg-stone-100 px-4 py-2 border-b border-stone-200 font-bold text-stone-800 uppercase text-[10px] tracking-wider',
+          summaryBannerClass: 'mb-8 p-5 rounded-2xl bg-stone-900 text-white',
+          summaryAccentClass: 'text-amber-400',
+          infoCardClass: 'p-4 rounded-xl bg-stone-50 border border-stone-200',
+          termsCardClass: 'mb-10 text-[11px] text-stone-600 bg-stone-50/60 p-4 rounded-xl border border-stone-200',
+          signatureGridClass: 'pt-8 border-t-2 border-stone-300 grid grid-cols-2 gap-8 text-xs',
+          signatureLeftClass: '',
+          signatureRightClass: 'text-right',
+        };
+    }
+  });
 
   woodworkScope = computed(() => this.project()?.woodworkScope);
+  manualWorksScope = computed(() => this.project()?.manualWorksScope);
   falseCeilingScope = computed(() => this.project()?.falseCeilingScope);
   accessoryScope = computed(() => this.project()?.accessoryScope);
+  appliancesScope = computed(() => this.project()?.appliancesScope);
+  othersScope = computed(() => this.project()?.othersScope);
+
+  hasManualWorksContent = computed(() => {
+    const mw = this.manualWorksScope();
+    if (!mw) return false;
+    return (mw.grandTotalDiscounted || 0) > 0 || mw.rooms.some(r => r.groups.length > 0);
+  });
+
   selectedAccessories = computed(() => (this.accessoryScope()?.items || []).filter(i => (i.quantity || 0) > 0));
   hasSelectedAccessories = computed(() => this.selectedAccessories().length > 0);
+  selectedAppliances = computed(() => (this.appliancesScope()?.items || []).filter(i => (i.quantity || 0) > 0));
+  hasSelectedAppliances = computed(() => this.selectedAppliances().length > 0);
+  selectedOthers = computed(() => (this.othersScope()?.items || []).filter(i => (i.quantity || 0) > 0));
+  hasSelectedOthers = computed(() => this.selectedOthers().length > 0);
 
   modularAddonLines = computed<AddonLineItem[]>(() => {
     const ww = this.woodworkScope();
     if (!ww) return [];
-    const accTotal = this.project()?.scopes?.accessories ? (this.accessoryScope()?.total || 0) : 0;
-    return ww.extras.addonLines ?? this.pricingService.buildDefaultWoodworkAddonLines(ww.extras, accTotal);
+    return ww.extras.addonLines
+      ? this.pricingService.migrateWoodworkAddonLines(ww.extras.addonLines).lines
+      : this.pricingService.buildDefaultWoodworkAddonLines(ww.extras, 0, false);
+  });
+
+  manualWorksAddonLines = computed<AddonLineItem[]>(() => {
+    const mw = this.manualWorksScope();
+    if (!mw) return [];
+    return mw.extras.addonLines ?? this.pricingService.buildDefaultWoodworkAddonLines(mw.extras, 0, false);
   });
 
   ceilingAddonLines = computed<AddonLineItem[]>(() => {
@@ -645,9 +1095,13 @@ export class PreviewPageComponent implements OnInit {
     if (!p) {
       return {
         falseCeilingTotal: 0,
+        manualWorksStandardTotal: 0,
+        manualWorksDiscountedTotal: 0,
         woodworkStandardTotal: 0,
         woodworkDiscountedTotal: 0,
         accessoriesTotal: 0,
+        appliancesTotal: 0,
+        othersTotal: 0,
         combinedGrandTotal: 0,
         combinedStandardTotal: 0,
         savingsAmount: 0,
@@ -684,17 +1138,38 @@ export class PreviewPageComponent implements OnInit {
     return this.pricingService.formatAddonLineSpec(line, billableSft);
   }
 
+  calcPreviewRoomTotalRft(room: { rftLength?: number; rftWidth?: number; rft: number; totalRft?: number; manualAdjustmentSft: number }): number {
+    return this.pricingService.calcCeilingRoomTotalRft(room);
+  }
+
+  previewCeilingTotalRft(): number {
+    const fc = this.falseCeilingScope();
+    if (!fc) return 0;
+    if (fc.totalBillableRft !== undefined) return fc.totalBillableRft;
+    return Math.round((fc.rooms || []).reduce((sum, r) => sum + this.calcPreviewRoomTotalRft(r), 0) * 100) / 100;
+  }
+
   setStatus(status: 'Draft' | 'Sent' | 'Approved'): void {
     this.projectService.updateProject(this.projectId(), { status });
+  }
+
+  setPdfTheme(pdfTheme: QuotationPdfTheme): void {
+    this.projectService.updateProject(this.projectId(), { pdfTheme });
   }
 
   setQuotationGst(gstPercent: number): void {
     const p = this.project();
     const ww = this.woodworkScope();
     if (!p || !ww) return;
-    const accTotal = p.scopes?.accessories ? (this.accessoryScope()?.total || 0) : 0;
-    const recalculated = this.pricingService.calcWoodworkScope({ ...ww, gstPercent }, accTotal);
-    this.projectService.updateProject(p.id, { woodworkScope: recalculated });
+    const updatedWW = this.pricingService.calcWoodworkScope({ ...ww, gstPercent }, 0, { includeAccessories: false });
+    const mw = this.manualWorksScope();
+    const updatedMW = mw
+      ? this.pricingService.calcWoodworkScope({ ...mw, gstPercent }, 0, { includeAccessories: false })
+      : undefined;
+    this.projectService.updateProject(p.id, {
+      woodworkScope: updatedWW,
+      ...(updatedMW ? { manualWorksScope: updatedMW } : {}),
+    });
   }
 
   async downloadPdf(): Promise<void> {
@@ -730,7 +1205,14 @@ export class PreviewPageComponent implements OnInit {
     const grand = this.combinedTotals().combinedGrandTotal;
     const save = this.combinedTotals().savingsAmount;
     const phone = p?.client?.phone ? p.client.phone.replace(/[^0-9]/g, '') : '';
-    const text = `Dear ${p?.client?.name || 'Customer'},\n\nGreetings from *${s.companyName}* (Hyderabad)!\n\nPlease find your interior design quotation:\n*Project:* ${p?.name}\n*Ref:* ${p?.quotationNumber}\n*Total Investment:* ${this.formatCurrency(grand)}\n*Total Savings:* ${this.formatCurrency(save)}\n\nScopes Covered:\n1. Modular Woodwork (with 100% BWP Marine ply & Hettich hinges)\n2. False Ceiling & Lighting\n3. Kitchen Accessories\n\nContact us at ${s.companyPhone} or visit ${s.companyWebsite}.\n\nWarm regards,\n*LA ITALIYA*`;
+    const scopeLines: string[] = [];
+    if (p?.scopes?.falseCeiling) scopeLines.push('- False Ceiling & Lighting');
+    if (this.hasManualWorksContent()) scopeLines.push('- Manual Works');
+    scopeLines.push('- Modular Woodwork (with 100% BWP Marine ply & Hettich hinges)');
+    if (p?.scopes?.accessories && this.hasSelectedAccessories()) scopeLines.push('- Kitchen Accessories');
+    if (p?.scopes?.appliances && this.hasSelectedAppliances()) scopeLines.push('- Appliances');
+    if (p?.scopes?.others && this.hasSelectedOthers()) scopeLines.push('- Others');
+    const text = `Dear ${p?.client?.name || 'Customer'},\n\nGreetings from *${s.companyName}* (Hyderabad)!\n\nPlease find your interior design quotation:\n*Project:* ${p?.name}\n*Ref:* ${p?.quotationNumber}\n*Total Investment:* ${this.formatCurrency(grand)}\n*Total Savings:* ${this.formatCurrency(save)}\n\nScopes Covered:\n${scopeLines.join('\n')}\n\nContact us at ${s.companyPhone} or visit ${s.companyWebsite}.\n\nWarm regards,\n*LA ITALIYA*`;
     const target = phone ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`;
     window.open(target, '_blank');
   }
