@@ -379,7 +379,18 @@ import addonsData from '../../data/addons.json';
                   <span [class]="themeStyles().sectionDotClass"></span>
                   <h3 [class]="themeStyles().sectionTitleClass">{{ title }}</h3>
                 </div>
-                <span [class]="themeStyles().sectionSubtitleClass">Dual Pricing: Standard vs. Discounted Quotation</span>
+                <div class="flex items-center gap-5">
+                  <div class="text-right">
+                    <p class="text-[9px] font-bold uppercase tracking-wider text-stone-400 mb-0.5">After Discount</p>
+                    <p class="text-sm font-extrabold text-amber-300">{{ formatCurrency(ws.grandTotalDiscounted) }}</p>
+                  </div>
+                  <div class="text-right border-l border-stone-600 pl-5">
+                    <p class="text-[9px] font-bold uppercase tracking-wider text-emerald-400 mb-0.5">Saved</p>
+                    <p class="text-sm font-extrabold" [class]="ws.savingsTotal > 0 ? 'text-emerald-300' : 'text-stone-500'">
+                      {{ ws.savingsTotal > 0 ? formatCurrency(ws.savingsTotal) : '—' }}
+                    </p>
+                  </div>
+                </div>
               </div>
 
               <!-- Main Work Table -->
@@ -399,46 +410,49 @@ import addonsData from '../../data/addons.json';
                   </thead>
                   <tbody class="divide-y divide-stone-100">
                     @for (room of ws.rooms; track room.id) {
-                      <tr [class]="themeStyles().roomRowClass">
-                        <td colspan="6" class="py-2 px-3 font-bold uppercase text-[11px] tracking-wider">
-                          <span>{{ room.name }}</span>
-                          @if (room.subtotalStandard > room.subtotalDiscounted) {
-                            <span class="ml-2 text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold normal-case">Saved {{ formatCurrency(room.subtotalStandard - room.subtotalDiscounted) }}</span>
-                          }
-                        </td>
-                        <td class="py-2 px-3 text-right opacity-75 font-semibold">{{ formatCurrency(room.subtotalStandard) }}</td>
-                        <td class="py-2 px-3 text-right font-extrabold">{{ formatCurrency(room.subtotalDiscounted) }}</td>
-                      </tr>
-
-                      @for (group of room.groups; track group.id) {
-                        <tr [class]="themeStyles().groupRowClass">
-                          <td class="py-1 px-3"></td>
-                          <td colspan="5" class="py-1 px-3 italic font-bold">
-                            ▪ {{ group.name }}
-                            @if ((group.discountPercent ?? 0) > 0) {
-                              <span class="ml-1.5 not-italic text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">{{ group.discountPercent }}% off</span>
+                      @if (room.subtotalDiscounted > 0) {
+                        <tr [class]="themeStyles().roomRowClass">
+                          <td colspan="6" class="py-2 px-3 font-bold uppercase text-[11px] tracking-wider">
+                            <span>{{ room.name }}</span>
+                            @if (room.subtotalStandard > room.subtotalDiscounted) {
+                              <span class="ml-2 text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold normal-case">Saved {{ formatCurrency(room.subtotalStandard - room.subtotalDiscounted) }}</span>
                             }
                           </td>
-                          <td class="py-1 px-3 text-right text-stone-500 font-medium">{{ formatCurrency(group.subtotalStandard) }}</td>
-                          <td class="py-1 px-3 text-right text-stone-800 font-bold">{{ formatCurrency(group.subtotalDiscounted) }}</td>
+                          <td class="py-2 px-3 text-right opacity-75 font-semibold">{{ formatCurrency(room.subtotalStandard) }}</td>
+                          <td class="py-2 px-3 text-right font-extrabold">{{ formatCurrency(room.subtotalDiscounted) }}</td>
                         </tr>
 
-                        @for (item of group.items; track item.id; let iIdx = $index) {
-                          <tr class="hover:bg-stone-50/50">
-                            <td class="py-2 px-2.5 text-stone-400 font-mono text-[10px]">{{ iIdx + 1 }}</td>
-                            <td class="py-2 px-3 font-medium text-stone-800">
-                              {{ item.product }}
-                              @if (item.hinges && item.hingeBrand === 'Salice') {
-                                <span class="ml-1 text-[9px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold">Salice</span>
-                              }
-                            </td>
-                            <td class="py-2 px-2 text-stone-600 text-[11px] font-medium">{{ item.quality || project()?.tier || 'Standard' }}</td>
-                            <td class="py-2 px-3 text-stone-600">{{ item.finish }}</td>
-                            <td class="py-2 px-2 text-center text-stone-600">{{ item.width }}</td>
-                            <td class="py-2 px-2 text-center text-stone-600">{{ item.height }}</td>
-                            <td class="py-2 px-3 text-right text-stone-500">{{ formatCurrency(item.standardPrice) }}</td>
-                            <td class="py-2 px-3 text-right font-bold text-stone-900">{{ formatCurrency(item.discountedPrice) }}</td>
-                          </tr>
+                        @for (group of room.groups; track group.id) {
+                          @if (group.subtotalDiscounted > 0) {
+                            <tr [class]="themeStyles().groupRowClass">
+                              <td class="py-1 px-3"></td>
+                              <td colspan="5" class="py-1 px-3 italic font-bold">
+                                ▪ {{ group.name }}
+                                @if ((group.discountPercent ?? 0) > 0) {
+                                  <span class="ml-1.5 not-italic text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">{{ group.discountPercent }}% off</span>
+                                }
+                              </td>
+                              <td class="py-1 px-3 text-right text-stone-500 font-medium">{{ formatCurrency(group.subtotalStandard) }}</td>
+                              <td class="py-1 px-3 text-right text-stone-800 font-bold">{{ formatCurrency(group.subtotalDiscounted) }}</td>
+                            </tr>
+                          @for (item of group.items; track item.id; let iIdx = $index) {
+                          @if (item.standardPrice > 0 || item.discountedPrice > 0) {
+                            <tr class="hover:bg-stone-50/50">
+                              <td class="py-2 px-2.5 text-stone-400 font-mono text-[10px]">{{ iIdx + 1 }}</td>
+                              <td class="py-2 px-3 font-medium text-stone-800">
+                                {{ item.product }}
+                                @if (item.hinges && item.hingeBrand === 'Salice') {
+                                  <span class="ml-1 text-[9px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold">Salice</span>
+                                }
+                              </td>
+                              <td class="py-2 px-2 text-stone-600 text-[11px] font-medium">{{ item.quality || project()?.tier || 'Standard' }}</td>
+                              <td class="py-2 px-3 text-stone-600">{{ item.finish }}</td>
+                              <td class="py-2 px-2 text-center text-stone-600">{{ item.width }}</td>
+                              <td class="py-2 px-2 text-center text-stone-600">{{ item.height }}</td>
+                              <td class="py-2 px-3 text-right text-stone-500">{{ formatCurrency(item.standardPrice) }}</td>
+                              <td class="py-2 px-3 text-right font-bold text-stone-900">{{ formatCurrency(item.discountedPrice) }}</td>
+                            </tr>
+                          }
                         }
                         <!-- Group Subtotal Row -->
                         <tr class="border-t border-stone-200 bg-stone-50/60">
@@ -451,8 +465,10 @@ import addonsData from '../../data/addons.json';
                           <td class="py-1.5 px-3 text-right text-[11px] text-stone-500 font-semibold">{{ formatCurrency(group.subtotalStandard) }}</td>
                           <td class="py-1.5 px-3 text-right text-[11px] font-extrabold text-stone-900">{{ formatCurrency(group.subtotalDiscounted) }}</td>
                         </tr>
-                      }
-                    }
+                          } <!-- end @if group.subtotalDiscounted > 0 -->
+                        } <!-- end @for group -->
+                      } <!-- end @if room.subtotalDiscounted > 0 -->
+                    } <!-- end @for room -->
                   </tbody>
                 </table>
               </div>
@@ -469,16 +485,18 @@ import addonsData from '../../data/addons.json';
               <!-- Extras & Fixed Charges Table -->
               <div [class]="themeStyles().subTableBoxClass">
                 <div [class]="themeStyles().subTableTitleClass">
-                  Extras &amp; Fixed Installation Charges
+                  Add-ons &amp; Charges
                 </div>
                 <table class="w-full text-left text-xs">
                   <tbody class="divide-y divide-stone-100">
                     @for (line of addonLines; track line.id; let idx = $index) {
-                      <tr>
-                        <td class="py-2 px-4 text-stone-700">{{ idx + 1 }}. {{ line.label }}</td>
-                        <td class="py-2 px-4 text-stone-500">{{ formatAddonSpec(line) }}</td>
-                        <td class="py-2 px-4 text-right font-semibold text-stone-900">{{ formatCurrency(line.total) }}</td>
-                      </tr>
+                      @if (line.total > 0) {
+                        <tr>
+                          <td class="py-2 px-4 text-stone-700">{{ idx + 1 }}. {{ line.label }}</td>
+                          <td class="py-2 px-4 text-stone-500">{{ formatAddonSpec(line) }}</td>
+                          <td class="py-2 px-4 text-right font-semibold text-stone-900">{{ formatCurrency(line.total) }}</td>
+                        </tr>
+                      }
                     }
                     @if (includeClientNote) {
                       <tr>
@@ -530,14 +548,25 @@ import addonsData from '../../data/addons.json';
         </ng-template>
 
         <!-- Reusable Catalog Scope Printable Section (Accessories / Appliances / Others) -->
-        <ng-template #catalogScopePrintSection let-items let-title="title" let-subtitle="subtitle" let-totalLabel="totalLabel" let-scopeTotal="scopeTotal" let-note="note">
+        <ng-template #catalogScopePrintSection let-items let-title="title" let-subtitle="subtitle" let-totalLabel="totalLabel" let-scopeTotal="scopeTotal" let-scopeStandardTotal="scopeStandardTotal" let-note="note">
           <div class="mb-10">
             <div [class]="themeStyles().sectionHeaderClass">
               <div [class]="themeStyles().sectionTitleRowClass">
                 <span [class]="themeStyles().sectionDotClass"></span>
                 <h3 [class]="themeStyles().sectionTitleClass">{{ title }}</h3>
               </div>
-              <span [class]="themeStyles().sectionSubtitleClass">{{ subtitle }}</span>
+              <div class="flex items-center gap-5">
+                <div class="text-right">
+                  <p class="text-[9px] font-bold uppercase tracking-wider text-stone-400 mb-0.5">After Discount</p>
+                  <p class="text-sm font-extrabold text-amber-300">{{ formatCurrency(scopeTotal) }}</p>
+                </div>
+                <div class="text-right border-l border-stone-600 pl-5">
+                  <p class="text-[9px] font-bold uppercase tracking-wider text-emerald-400 mb-0.5">Saved</p>
+                  <p class="text-sm font-extrabold" [class]="scopeStandardTotal > scopeTotal ? 'text-emerald-300' : 'text-stone-500'">
+                    {{ scopeStandardTotal > scopeTotal ? formatCurrency(scopeStandardTotal - scopeTotal) : '\u2014' }}
+                  </p>
+                </div>
+              </div>
             </div>
 
             <div [class]="themeStyles().tableBoxClass">
@@ -556,7 +585,12 @@ import addonsData from '../../data/addons.json';
                   @for (acc of items; track acc.id; let idx = $index) {
                     <tr>
                       <td class="py-2 px-3 text-stone-400 font-mono">{{ idx + 1 }}</td>
-                      <td class="py-2 px-4 font-bold text-stone-900">{{ acc.name }}</td>
+                      <td class="py-2 px-4">
+                        <p class="font-bold text-stone-900">{{ acc.name }}</p>
+                        @if (acc.brand || acc.model) {
+                          <p class="text-[10px] text-amber-700 font-semibold">{{ acc.brand }}{{ (acc.brand && acc.model) ? ' · ' : '' }}{{ acc.model }}</p>
+                        }
+                      </td>
                       <td class="py-2 px-4 text-stone-600">{{ acc.description }}</td>
                       <td class="py-2 px-3 text-right text-stone-600">₹{{ acc.rate.toLocaleString('en-IN') }}</td>
                       <td class="py-2 px-3 text-center font-bold text-stone-900">{{ acc.quantity }}</td>
@@ -587,7 +621,18 @@ import addonsData from '../../data/addons.json';
                   <span [class]="themeStyles().sectionDotClass"></span>
                   <h3 [class]="themeStyles().sectionTitleClass">Scope 1: False Ceiling Quotation</h3>
                 </div>
-                <span [class]="themeStyles().sectionSubtitleClass">10% Wastage Rounded to 10 sft</span>
+                <div class="flex items-center gap-5">
+                  <div class="text-right">
+                    <p class="text-[9px] font-bold uppercase tracking-wider text-stone-400 mb-0.5">After Discount</p>
+                    <p class="text-sm font-extrabold text-amber-300">{{ formatCurrency(falseCeilingScope()!.grandTotal) }}</p>
+                  </div>
+                  <div class="text-right border-l border-stone-600 pl-5">
+                    <p class="text-[9px] font-bold uppercase tracking-wider text-emerald-400 mb-0.5">Saved</p>
+                    <p class="text-sm font-extrabold" [class]="(falseCeilingScope()!.grandTotalStandard ?? falseCeilingScope()!.grandTotal) > falseCeilingScope()!.grandTotal ? 'text-emerald-300' : 'text-stone-500'">
+                      {{ (falseCeilingScope()!.grandTotalStandard ?? falseCeilingScope()!.grandTotal) > falseCeilingScope()!.grandTotal ? formatCurrency((falseCeilingScope()!.grandTotalStandard ?? falseCeilingScope()!.grandTotal) - falseCeilingScope()!.grandTotal) : '\u2014' }}
+                    </p>
+                  </div>
+                </div>
               </div>
 
               <!-- Ceiling Rooms Table -->
@@ -650,16 +695,18 @@ import addonsData from '../../data/addons.json';
               <!-- Derived Technical Lines Table -->
               <div [class]="themeStyles().subTableBoxClass">
                 <div [class]="themeStyles().subTableTitleClass">
-                  Derived Technical Charges &amp; Electrical Schedule
+                  Add-ons &amp; Charges
                 </div>
                 <table class="w-full text-left text-xs">
                   <tbody class="divide-y divide-stone-100">
                     @for (line of ceilingAddonLines(); track line.id; let idx = $index) {
-                      <tr>
-                        <td class="py-2 px-4 text-stone-700">{{ idx + 1 }}. {{ line.label }}</td>
-                        <td class="py-2 px-4 text-stone-500">{{ formatAddonSpec(line, (falseCeilingScope()!.totalBillableSft || 0) + previewCeilingTotalRft()) }}</td>
-                        <td class="py-2 px-4 text-right font-semibold text-stone-900">{{ formatCurrency(line.total) }}</td>
-                      </tr>
+                      @if (line.total > 0) {
+                        <tr>
+                          <td class="py-2 px-4 text-stone-700">{{ idx + 1 }}. {{ line.label }}</td>
+                          <td class="py-2 px-4 text-stone-500">{{ formatAddonSpec(line, (falseCeilingScope()!.totalBillableSft || 0) + previewCeilingTotalRft()) }}</td>
+                          <td class="py-2 px-4 text-right font-semibold text-stone-900">{{ formatCurrency(line.total) }}</td>
+                        </tr>
+                      }
                     }
                     @if (falseCeilingScope()!.gstPercent > 0) {
                       <tr class="bg-stone-50/70">
@@ -725,6 +772,7 @@ import addonsData from '../../data/addons.json';
             subtitle: 'Included in Consolidated Quote Total',
             totalLabel: 'ACCESSORIES TOTAL:',
             scopeTotal: accessoryScope()!.total,
+            scopeStandardTotal: accessoryScope()!.subtotalStandard ?? accessoryScope()!.total,
             note: ''
           }" />
         }
@@ -739,6 +787,7 @@ import addonsData from '../../data/addons.json';
             subtitle: 'Included in Consolidated Quote Total',
             totalLabel: 'APPLIANCES TOTAL:',
             scopeTotal: appliancesScope()!.total,
+            scopeStandardTotal: appliancesScope()!.subtotalStandard ?? appliancesScope()!.total,
             note: ''
           }" />
         }
@@ -753,6 +802,7 @@ import addonsData from '../../data/addons.json';
             subtitle: 'Included in Consolidated Quote Total',
             totalLabel: 'OTHERS TOTAL:',
             scopeTotal: othersScope()!.total,
+            scopeStandardTotal: othersScope()!.subtotalStandard ?? othersScope()!.total,
             note: ''
           }" />
         }
