@@ -11,15 +11,17 @@ import {
   Project, Room, RoomItem, ProjectTier, Product, QualityTier, Addon, Category,
   WoodworkRoom, WoodworkUnitGroup, WoodworkLineItem, WoodworkExtras, WoodworkScope,
   FalseCeilingRoom, FalseCeilingScope, AccessoryItem, AccessoryScope, PaymentMilestone,
-  AddonLineItem, HingeBrand
+  AddonLineItem, HingeBrand, BuilderScopeTab
 } from '../../models';
 import { getRoomIcon } from '../../shared/room-category-map';
 import {
-  RATE_CARD, UNIT_GROUP_PRESETS, FALSE_CEILING_RATES,
+  RATE_CARD, UNIT_GROUP_PRESETS, QUICK_UNIT_CATEGORIES, FALSE_CEILING_RATES, FALSE_CEILING_ROOM_OPTIONS,
   MODULAR_EXTRAS_DEFAULTS, STANDARD_PAYMENT_SCHEDULE, createDemoQuotation,
-  createEmptyFalseCeilingScope, createEmptyAccessoryScope, createEmptyWoodworkExtras,
+  createEmptyFalseCeilingScope, createEmptyAccessoryScope, createEmptyAppliancesScope,
+  createEmptyOthersScope, createEmptyWoodworkScope, createEmptyWoodworkExtras,
   UnitGroupPreset, QUALITY_TIERS, ResolvedFinishOption,
   CEILING_TIER_RATES, DECOR_FINISH_TIERS, HINGE_HARDWARE_RATES, WOODWORK_PRODUCT_SUGGESTIONS,
+  MODULAR_PRODUCT_OPTIONS, MANUAL_WORKS_PRODUCT_OPTIONS,
   isFrameAndShutterProduct, isSaliceRateEnding, getEffectiveHingeBrand,
   getProductFinishCategory, getFinishesForProductAndQuality, resolveTierRateForItem as resolveRateCardTierRate
 } from '../../data/rateCard';
@@ -51,15 +53,6 @@ import {
     .scope-tab-inactive:hover {
       background: #f5f5f4;
       color: #1c1917;
-    }
-    .builder-num-table input[type="number"]::-webkit-outer-spin-button,
-    .builder-num-table input[type="number"]::-webkit-inner-spin-button {
-      -webkit-appearance: none;
-      margin: 0;
-    }
-    .builder-num-table input[type="number"] {
-      -moz-appearance: textfield;
-      appearance: textfield;
     }
     .drag-row-source {
       outline: 2px solid #d97706;
@@ -127,23 +120,19 @@ import {
                 <th class="py-2.5 px-2.5 w-16">#</th>
                 <th class="py-2.5 px-3 min-w-[230px]">Item</th>
                 <th class="py-2.5 px-2 w-20">Qty</th>
-                <th class="py-2.5 px-2 w-24">Length (ft)</th>
-                @if (scopeKind === 'CEILING') {
-                  <th class="py-2.5 px-2 w-24">Width (ft)</th>
-                }
-                <th class="py-2.5 px-2 w-24">RFT</th>
-                <th class="py-2.5 px-2 w-32" title="Default lump-sum amount when Qty, Length and RFT are 0, or per-unit rate when entered">Default / Rate (₹)</th>
+                <th class="py-2.5 px-2 w-32"
+                    title="Default lump-sum amount when Qty is 0, or per-unit rate when entered">Default / Rate (₹)</th>
                 <th class="py-2.5 px-3 w-28 text-right">Price (₹)</th>
                 <th class="py-2.5 px-2 w-8"></th>
               </tr>
             </thead>
             <tbody class="divide-y divide-stone-100">
               @for (line of lines; track line.id; let idx = $index) {
-                <tr [attr.data-reorder-list]="scopeKind === 'CEILING' ? 'ceilingAddons' : 'woodworkAddons'"
+                <tr [attr.data-reorder-list]="getAddonReorderListKey(scopeKind)"
                     [attr.data-reorder-idx]="idx"
-                    [class]="getRowDragClass(scopeKind === 'CEILING' ? 'ceilingAddons' : 'woodworkAddons', idx, 'hover:bg-amber-50/30 transition-colors')">
+                    [class]="getRowDragClass(getAddonReorderListKey(scopeKind), idx, 'hover:bg-amber-50/30 transition-colors')">
                   <td class="py-2.5 px-2.5">
-                    <ng-container *ngTemplateOutlet="rowReorderCell; context: { listKey: scopeKind === 'CEILING' ? 'ceilingAddons' : 'woodworkAddons', idx: idx, count: lines.length, label: line.label }" />
+                    <ng-container *ngTemplateOutlet="rowReorderCell; context: { listKey: getAddonReorderListKey(scopeKind), idx: idx, count: lines.length, label: line.label }" />
                   </td>
                   <td class="py-2.5 px-3">
                     <div class="flex items-center gap-2">
@@ -162,31 +151,25 @@ import {
                       }
                     </div>
                     @if (line.kind === 'fc_electrical_material' || line.kind === 'fc_painting') {
-                      <span class="text-[10px] text-stone-400 block">Auto: {{ billableSft }} sft ceiling area (unless entered)</span>
+                      <span class="text-[10px] text-stone-400 block">
+                        Default Qty: {{ billableSft }} (Billable Sft + Rft)
+                        @if (line.qtyOverridden) {
+                          <button type="button" (click)="resetCeilingAddonQty(line)"
+                                  class="ml-1.5 text-amber-800 hover:text-amber-950 font-semibold underline">
+                            Reset
+                          </button>
+                        }
+                      </span>
                     } @else if (line.note) {
                       <span class="text-[10px] text-stone-400 block">{{ line.note }}</span>
                     }
                   </td>
                   <td class="py-2.5 px-2">
-                    <input type="number" step="1" min="0" [(ngModel)]="line.qty" (ngModelChange)="onAddonLineChange(scopeKind, line)"
+                    <input type="number" step="1" min="0" [(ngModel)]="line.qty" (ngModelChange)="onAddonLineChange(scopeKind, line, 'qty')"
                            class="w-full text-xs px-1.5 py-1 rounded border border-stone-200 bg-white" />
                   </td>
                   <td class="py-2.5 px-2">
-                    <input type="number" step="0.5" min="0" [(ngModel)]="line.length" (ngModelChange)="onAddonLineChange(scopeKind, line)"
-                           class="w-full text-xs px-1.5 py-1 rounded border border-stone-200 bg-white" />
-                  </td>
-                  @if (scopeKind === 'CEILING') {
-                    <td class="py-2.5 px-2">
-                      <input type="number" step="0.5" min="0" [(ngModel)]="line.width" (ngModelChange)="onAddonLineChange(scopeKind, line)"
-                             class="w-full text-xs px-1.5 py-1 rounded border border-stone-200 bg-white" />
-                    </td>
-                  }
-                  <td class="py-2.5 px-2">
-                    <input type="number" step="0.5" min="0" [(ngModel)]="line.rft" (ngModelChange)="onAddonLineChange(scopeKind, line)"
-                           class="w-full text-xs px-1.5 py-1 rounded border border-stone-200 bg-white" />
-                  </td>
-                  <td class="py-2.5 px-2">
-                    <input type="number" step="10" min="0" [(ngModel)]="line.rate" (ngModelChange)="onAddonLineChange(scopeKind, line)"
+                    <input type="number" step="10" min="0" [(ngModel)]="line.rate" (ngModelChange)="onAddonLineChange(scopeKind, line, 'rate')"
                            class="w-full text-xs px-1.5 py-1 rounded border border-stone-200 bg-white font-semibold text-stone-700" />
                   </td>
                   <td class="py-2.5 px-3 text-right font-bold text-stone-900">
@@ -204,7 +187,7 @@ import {
             </tbody>
             <tfoot>
               <tr class="bg-stone-50/50 border-t border-stone-100">
-                <td [attr.colspan]="scopeKind === 'CEILING' ? 9 : 8" class="p-2.5">
+                <td colspan="6" class="p-2.5">
                   <button type="button" (click)="addAddonLine(scopeKind)"
                           class="w-full py-2 px-4 rounded-xl border border-dashed border-stone-300 bg-white hover:bg-amber-50/60 hover:border-amber-400 text-xs font-semibold text-stone-700 hover:text-amber-950 transition-colors flex items-center justify-center gap-1.5 shadow-xs">
                     <app-icon name="Plus" [size]="13" />
@@ -237,6 +220,17 @@ import {
             }
           </button>
 
+          <button (click)="setActiveScope('MANUAL_WORKS')"
+                  [class]="'px-2.5 py-1.5 rounded-lg text-[11px] xl:text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap ' +
+                    (activeScope() === 'MANUAL_WORKS' ? 'scope-tab-active' : 'scope-tab-inactive')">
+            <app-icon name="Sliders" [size]="13" />
+            <span>Manual Works</span>
+            <span class="text-[10px] px-1.5 py-0.5 rounded-full"
+                  [class]="activeScope() === 'MANUAL_WORKS' ? 'bg-amber-400 text-stone-900 font-extrabold' : 'bg-stone-200 text-stone-600'">
+              {{ manualWorksScope()?.rooms?.length || 0 }} spaces
+            </span>
+          </button>
+
           <button (click)="setActiveScope('MODULAR')"
                   [class]="'px-2.5 py-1.5 rounded-lg text-[11px] xl:text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap ' +
                     (activeScope() === 'MODULAR' ? 'scope-tab-active' : 'scope-tab-inactive')">
@@ -265,6 +259,40 @@ import {
             }
           </button>
 
+          <button (click)="setActiveScope('APPLIANCES')"
+                  [class]="'px-2.5 py-1.5 rounded-lg text-[11px] xl:text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap ' +
+                    (activeScope() === 'APPLIANCES' ? 'scope-tab-active' : 'scope-tab-inactive')">
+            <app-icon name="ChefHat" [size]="13" />
+            <span>Appliances</span>
+            @if (project()?.scopes?.appliances || selectedAppliancesCount() > 0) {
+              <span class="text-[10px] px-1.5 py-0.5 rounded-full"
+                    [class]="activeScope() === 'APPLIANCES' ? 'bg-amber-400 text-stone-900 font-extrabold' : 'bg-stone-200 text-stone-600'">
+                {{ selectedAppliancesCount() }} selected
+              </span>
+            } @else {
+              <span class="text-[10px] px-1.5 py-0.5 rounded-full bg-stone-200/80 text-stone-500">
+                Not selected
+              </span>
+            }
+          </button>
+
+          <button (click)="setActiveScope('OTHERS')"
+                  [class]="'px-2.5 py-1.5 rounded-lg text-[11px] xl:text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap ' +
+                    (activeScope() === 'OTHERS' ? 'scope-tab-active' : 'scope-tab-inactive')">
+            <app-icon name="Sparkles" [size]="13" />
+            <span>Others</span>
+            @if (project()?.scopes?.others || selectedOthersCount() > 0) {
+              <span class="text-[10px] px-1.5 py-0.5 rounded-full"
+                    [class]="activeScope() === 'OTHERS' ? 'bg-amber-400 text-stone-900 font-extrabold' : 'bg-stone-200 text-stone-600'">
+                {{ selectedOthersCount() }} selected
+              </span>
+            } @else {
+              <span class="text-[10px] px-1.5 py-0.5 rounded-full bg-stone-200/80 text-stone-500">
+                Not selected
+              </span>
+            }
+          </button>
+
           <button (click)="setActiveScope('SUMMARY')"
                   [class]="'px-2.5 py-1.5 rounded-lg text-[11px] xl:text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap ' +
                     (activeScope() === 'SUMMARY' ? 'scope-tab-active' : 'scope-tab-inactive')">
@@ -273,46 +301,20 @@ import {
           </button>
         </div>
 
-        <!-- Dual Pricing Highlight Badge & Actions -->
+        <!-- Dual Pricing Highlight Badge -->
         <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
-          @if (project(); as proj) {
-            <div class="flex items-center gap-1 bg-white border border-stone-200 px-2 py-1 rounded-xl text-[11px] xl:text-xs shadow-xs whitespace-nowrap"
-                 title="Default Quality Tier for finishes &amp; rates">
-              <span class="text-stone-400 font-semibold">Quality:</span>
-              <select [ngModel]="proj.tier || 'Standard'"
-                      (ngModelChange)="onProjectTierChange($event)"
-                      class="bg-transparent font-bold text-amber-950 focus:outline-none cursor-pointer">
-                @for (t of qualityTiers(); track t) {
-                  <option [value]="t">{{ t }}</option>
-                }
-              </select>
-            </div>
-          }
-
           <div class="hidden md:flex items-center gap-1.5 text-[11px] xl:text-xs bg-amber-50/90 border border-amber-200 px-2.5 py-1 rounded-xl whitespace-nowrap">
-            <span class="text-stone-500 font-medium">Dual Price:</span>
-            <span class="text-stone-500 line-through font-semibold">{{ formatCurrency(combinedTotals().combinedStandardTotal) }}</span>
-            <span class="font-bold text-amber-950">{{ formatCurrency(combinedTotals().combinedGrandTotal) }}</span>
-            <span class="text-[10px] font-extrabold text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded-md">
-              Save {{ formatCurrency(combinedTotals().savingsAmount) }}
-            </span>
+            <span class="text-stone-500 font-medium">Total:</span>
+            @if (combinedTotals().savingsAmount > 0) {
+              <span class="text-stone-500 line-through font-semibold">{{ formatCurrency(combinedTotals().combinedStandardTotal) }}</span>
+              <span class="font-bold text-amber-950">{{ formatCurrency(combinedTotals().combinedGrandTotal) }}</span>
+              <span class="text-[10px] font-extrabold text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded-md">
+                Save {{ formatCurrency(combinedTotals().savingsAmount) }}
+              </span>
+            } @else {
+              <span class="font-bold text-amber-950">{{ formatCurrency(combinedTotals().combinedGrandTotal) }}</span>
+            }
           </div>
-
-          <button (click)="loadDemoData()"
-                  class="text-[11px] xl:text-xs px-2.5 py-1.5 rounded-lg border border-amber-800/30 text-amber-900 bg-amber-50 hover:bg-amber-100 font-semibold flex items-center gap-1 transition-colors whitespace-nowrap"
-                  title="Reset to exact LA ITALIYA demo numbers">
-            <app-icon name="FileSpreadsheet" [size]="13" />
-            <span>Reset Demo</span>
-          </button>
-
-          <button (click)="toggleSummaryDrawer()"
-                  [class]="'text-[11px] xl:text-xs px-2.5 py-1.5 rounded-lg border font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap ' +
-                    (summaryDrawerOpen() ? 'bg-stone-900 text-white border-stone-900 shadow-xs' : 'border-stone-300 text-stone-700 bg-white hover:bg-stone-50')"
-                  title="Preview Quotation Summary"
-                  aria-label="Preview Quotation Summary">
-            <app-icon name="Eye" [size]="13" />
-            <span class="hidden sm:inline">Preview</span>
-          </button>
         </div>
       </div>
 
@@ -320,30 +322,30 @@ import {
       <div class="flex-1 flex overflow-hidden">
 
         <!-- ============================================================== -->
-        <!-- SCOPE 1: MODULAR WOODWORK BUILDER                              -->
+        <!-- SHARED SCOPE BUILDER: MANUAL WORKS & MODULAR WOODWORK          -->
         <!-- ============================================================== -->
-        @if (activeScope() === 'MODULAR') {
-          <!-- LEFT SIDEBAR: Woodwork Rooms -->
+        @if (activeScope() === 'MODULAR' || activeScope() === 'MANUAL_WORKS') {
+          <!-- LEFT SIDEBAR: Spaces / Rooms -->
           <aside class="w-56 2xl:w-64 flex-shrink-0 bg-white border-r border-stone-200 flex flex-col overflow-hidden shadow-xs">
             <div class="px-4 py-3.5 border-b border-stone-100 flex items-center justify-between">
               <div>
-                <span class="text-[10px] font-bold uppercase tracking-widest text-stone-400">Spaces / Rooms</span>
-                <p class="text-xs font-bold text-stone-800">{{ project()?.name || 'Modular Scope' }}</p>
+                <span class="text-[10px] font-bold uppercase tracking-widest text-stone-400">{{ workScopeMeta().scopeLabel }} Spaces</span>
+                <p class="text-xs font-bold text-stone-800">{{ project()?.name || workScopeMeta().scopeLabel }}</p>
               </div>
               <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-stone-100 text-stone-600">
-                {{ woodworkScope()?.rooms?.length || 0 }}
+                {{ activeWorkScope()?.rooms?.length || 0 }}
               </span>
             </div>
 
             <div class="flex-1 overflow-y-auto p-2 space-y-1">
-              @for (room of woodworkScope()?.rooms ?? []; track room.id) {
+              @for (room of activeWorkScope()?.rooms ?? []; track room.id) {
                 <button
                   [class]="'w-full text-left p-2.5 rounded-xl transition-all flex items-center justify-between group ' +
-                    (selectedWoodworkRoomId() === room.id ? 'room-btn-active shadow-sm font-semibold text-stone-900' : 'text-stone-600 hover:bg-stone-50 hover:text-stone-900')"
+                    (selectedWorkRoomId() === room.id ? 'room-btn-active shadow-sm font-semibold text-stone-900' : 'text-stone-600 hover:bg-stone-50 hover:text-stone-900')"
                   (click)="selectWoodworkRoom(room.id)">
                   <div class="flex items-center gap-2.5 min-w-0">
                     <span [class]="'w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ' +
-                      (selectedWoodworkRoomId() === room.id ? 'bg-amber-100 text-amber-900' : 'bg-stone-100 text-stone-500 group-hover:text-stone-800')">
+                      (selectedWorkRoomId() === room.id ? 'bg-amber-100 text-amber-900' : 'bg-stone-100 text-stone-500 group-hover:text-stone-800')">
                       <app-icon [name]="getRoomIcon(room.name)" [size]="14" />
                     </span>
                     <div class="min-w-0">
@@ -353,7 +355,9 @@ import {
                   </div>
                   <div class="text-right shrink-0">
                     <p class="text-[11px] font-bold text-stone-800">{{ formatCurrency(room.subtotalDiscounted) }}</p>
-                    <p class="text-[9px] text-stone-400 line-through">{{ formatCurrency(room.subtotalStandard) }}</p>
+                    @if (room.subtotalStandard > room.subtotalDiscounted) {
+                      <p class="text-[9px] text-stone-400 line-through">{{ formatCurrency(room.subtotalStandard) }}</p>
+                    }
                   </div>
                 </button>
               }
@@ -382,14 +386,21 @@ import {
                       <app-icon [name]="getRoomIcon(selectedWoodworkRoom()!.name)" [size]="20" />
                     </div>
                     <div>
+                      <div class="flex items-center gap-2 mb-0.5">
+                        <span class="text-[10px] font-bold uppercase tracking-widest text-amber-900">{{ workScopeMeta().scopeTag }} · {{ workScopeMeta().scopeLabel }}</span>
+                      </div>
                       <div class="flex items-center gap-2">
                         <input type="text" [(ngModel)]="selectedWoodworkRoom()!.name" (blur)="onWoodworkChanged()"
                                class="text-xl font-bold text-stone-900 tracking-tight bg-transparent border-b border-transparent hover:border-stone-300 focus:border-stone-500 focus:outline-none" />
                       </div>
                       <p class="text-xs text-stone-500 mt-0.5">
                         {{ selectedWoodworkRoom()!.groups.length }} unit groups · Investment:
-                        <span class="font-bold text-stone-900">{{ formatCurrency(selectedWoodworkRoom()!.subtotalDiscounted) }}</span>
-                        <span class="text-stone-400 line-through ml-1">{{ formatCurrency(selectedWoodworkRoom()!.subtotalStandard) }}</span>
+                        @if (selectedWoodworkRoom()!.subtotalStandard > selectedWoodworkRoom()!.subtotalDiscounted) {
+                          <span class="text-stone-400 line-through mr-1">{{ formatCurrency(selectedWoodworkRoom()!.subtotalStandard) }}</span>
+                          <span class="font-bold text-emerald-700">{{ formatCurrency(selectedWoodworkRoom()!.subtotalDiscounted) }}</span>
+                        } @else {
+                          <span class="font-bold text-stone-900">{{ formatCurrency(selectedWoodworkRoom()!.subtotalDiscounted) }}</span>
+                        }
                       </p>
                     </div>
                   </div>
@@ -399,8 +410,12 @@ import {
                     <select (change)="onSelectUnitPreset($event)"
                             class="text-xs font-semibold px-3 py-2 rounded-xl border border-stone-300 bg-white text-stone-700 shadow-xs focus:ring-1 focus:ring-stone-400">
                       <option value="">+ Add Preset Group...</option>
-                      @for (p of unitPresets; track p.id) {
-                        <option [value]="p.id">{{ p.name }} ({{ p.category }})</option>
+                      @for (grp of unitPresetGroups; track grp.category) {
+                        <optgroup [label]="grp.category">
+                          @for (p of grp.presets; track p.id) {
+                            <option [value]="p.id">{{ p.name }}</option>
+                          }
+                        </optgroup>
                       }
                       <option value="custom">+ Blank Custom Group</option>
                     </select>
@@ -415,48 +430,76 @@ import {
 
                 <!-- Quick-Add Units Toolbar -->
                 <div class="bg-white rounded-2xl p-4 border border-stone-200/90 shadow-xs">
-                  <div class="flex items-center justify-between mb-2">
+                  <div class="flex items-center justify-between mb-3">
                     <span class="text-[10px] font-bold uppercase tracking-wider text-stone-500">
                       Quick-Add Architectural Units to {{ selectedWoodworkRoom()!.name }}
                     </span>
                     <span class="text-[11px] text-stone-400 hidden sm:inline">1-Click to add standard finishes &amp; dimensions</span>
                   </div>
-                  <div class="flex items-center gap-1.5 flex-wrap">
-                    @for (preset of unitPresets; track preset.id) {
-                      <button (click)="applyUnitPreset(selectedWoodworkRoom()!, preset)"
-                              class="px-2.5 py-1.5 rounded-xl border border-stone-200 bg-stone-50 hover:bg-amber-50 hover:border-amber-300 hover:text-amber-950 text-xs font-semibold text-stone-700 transition-all flex items-center gap-1 shadow-xs">
-                        <app-icon name="Plus" [size]="12" class="text-amber-700" />
-                        <span>{{ preset.name }}</span>
-                      </button>
+                  <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-2.5">
+                    @for (grp of unitPresetGroups; track grp.category) {
+                      <div class="rounded-xl border border-stone-200/80 bg-stone-50/70 p-2.5">
+                        <span class="block text-[10px] font-bold uppercase tracking-wider text-amber-900 mb-2">
+                          {{ grp.category }}
+                        </span>
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                          @for (preset of grp.presets; track preset.id) {
+                            <button (click)="applyUnitPreset(selectedWoodworkRoom()!, preset)"
+                                    class="px-2.5 py-1 rounded-lg border border-stone-200 bg-white hover:bg-amber-50 hover:border-amber-300 hover:text-amber-950 text-xs font-semibold text-stone-700 transition-all flex items-center gap-1 shadow-xs">
+                              <app-icon name="Plus" [size]="11" class="text-amber-700" />
+                              <span>{{ preset.name }}</span>
+                            </button>
+                          }
+                          @if (grp.category === 'Other') {
+                            <button (click)="openAddCustomGroupModal()"
+                                    class="px-2.5 py-1 rounded-lg border border-dashed border-stone-300 bg-white hover:border-stone-400 hover:bg-stone-100 text-xs font-semibold text-stone-600 transition-all flex items-center gap-1 shadow-xs">
+                              <app-icon name="Plus" [size]="11" />
+                              <span>Custom Unit</span>
+                            </button>
+                          }
+                        </div>
+                      </div>
                     }
-                    <button (click)="openAddCustomGroupModal()"
-                            class="px-2.5 py-1.5 rounded-xl border border-dashed border-stone-300 hover:border-stone-400 hover:bg-stone-50 text-xs font-semibold text-stone-600 transition-all flex items-center gap-1 shadow-xs">
-                      <app-icon name="Plus" [size]="12" />
-                      <span>+ Custom Unit</span>
-                    </button>
                   </div>
                 </div>
 
                 <!-- Unit Groups List -->
                 @for (group of selectedWoodworkRoom()!.groups; track group.id; let gIdx = $index) {
-                  <div [attr.data-reorder-list]="'unitGroups'"
+                  <div [attr.data-reorder-list]="workScopeMeta().groupReorderKey"
                        [attr.data-reorder-idx]="gIdx"
-                       [class]="getRowDragClass('unitGroups', gIdx, 'bg-white rounded-2xl border border-stone-200/90 shadow-xs overflow-hidden transition-all')">
+                       [class]="getRowDragClass(workScopeMeta().groupReorderKey, gIdx, 'bg-white rounded-2xl border border-stone-200/90 shadow-xs overflow-hidden transition-all')">
                     <!-- Group Header -->
-                    <div class="bg-stone-50/80 px-4 py-3 border-b border-stone-200 flex items-center justify-between gap-3">
-                      <div class="flex items-center gap-2">
-                        <ng-container *ngTemplateOutlet="rowReorderCell; context: { listKey: 'unitGroups', idx: gIdx, count: selectedWoodworkRoom()!.groups.length, showIndex: false, label: group.name }" />
-                        <span class="w-6 h-6 rounded-lg bg-stone-200 text-stone-700 flex items-center justify-center text-xs font-bold">{{ gIdx + 1 }}</span>
+                    <div class="bg-stone-50/80 px-4 py-3 border-b border-stone-200 flex flex-wrap items-center justify-between gap-3">
+                      <div class="flex items-center gap-2 min-w-0">
+                        <ng-container *ngTemplateOutlet="rowReorderCell; context: { listKey: workScopeMeta().groupReorderKey, idx: gIdx, count: selectedWoodworkRoom()!.groups.length, showIndex: false, label: group.name }" />
+                        <span class="w-6 h-6 rounded-lg bg-stone-200 text-stone-700 flex items-center justify-center text-xs font-bold shrink-0">{{ gIdx + 1 }}</span>
                         <input type="text" [(ngModel)]="group.name" (blur)="onWoodworkChanged()"
-                               class="text-sm font-bold text-stone-800 bg-transparent border-b border-transparent hover:border-stone-300 focus:border-stone-500 focus:outline-none" />
-                        <span class="text-[11px] text-stone-400">({{ group.items.length }} items)</span>
+                               class="text-sm font-bold text-stone-800 bg-transparent border-b border-transparent hover:border-stone-300 focus:border-stone-500 focus:outline-none min-w-[120px]" />
+                        <span class="text-[11px] text-stone-400 shrink-0">({{ group.items.length }} items)</span>
                       </div>
 
-                      <div class="flex flex-wrap items-center gap-3">
-                        <div class="text-right text-xs">
-                          <span class="font-bold text-stone-900">{{ formatCurrency(group.subtotalDiscounted) }}</span>
-                          <span class="text-[11px] text-stone-400 line-through ml-1.5">{{ formatCurrency(group.subtotalStandard) }}</span>
+                      <div class="flex flex-wrap items-center gap-3 ml-auto">
+                        <div class="flex items-center gap-1.5 bg-white border border-stone-200 px-2.5 py-1 rounded-lg text-[11px]">
+                          <span class="text-stone-500 font-semibold">Discount:</span>
+                          <select [ngModel]="getGroupDiscount(group)"
+                                  (ngModelChange)="onUnitGroupDiscountChange(group, $event)"
+                                  aria-label="Section discount"
+                                  class="bg-transparent font-bold text-stone-800 focus:outline-none cursor-pointer">
+                            @for (pct of discountOptions; track pct) {
+                              <option [ngValue]="pct">{{ pct }}%</option>
+                            }
+                          </select>
                         </div>
+
+                        <div class="text-right text-xs flex items-center gap-1.5">
+                          @if ((getGroupDiscount(group) > 0 && group.subtotalStandard > 0) || group.subtotalDiscounted !== group.subtotalStandard) {
+                            <span class="text-[11px] text-stone-400 line-through">{{ formatCurrency(group.subtotalStandard) }}</span>
+                            <span class="font-bold text-emerald-700">{{ formatCurrency(group.subtotalDiscounted) }}</span>
+                          } @else {
+                            <span class="font-bold text-stone-900">{{ formatCurrency(group.subtotalStandard) }}</span>
+                          }
+                        </div>
+
                         <button (click)="deleteUnitGroup(gIdx)"
                                 class="text-stone-400 hover:text-red-600 p-1 transition-colors"
                                 title="Delete group">
@@ -488,16 +531,22 @@ import {
                         </thead>
                         <tbody class="divide-y divide-stone-100">
                           @for (item of group.items; track item.id; let iIdx = $index) {
-                            <tr [attr.data-reorder-list]="'unit:' + group.id"
+                            <tr [attr.data-reorder-list]="workScopeMeta().itemReorderPrefix + group.id"
                                 [attr.data-reorder-idx]="iIdx"
-                                [class]="getRowDragClass('unit:' + group.id, iIdx, 'hover:bg-amber-50/30 transition-colors')">
+                                [class]="getRowDragClass(workScopeMeta().itemReorderPrefix + group.id, iIdx, 'hover:bg-amber-50/30 transition-colors')">
                               <td class="py-2.5 px-1.5">
-                                <ng-container *ngTemplateOutlet="rowReorderCell; context: { listKey: 'unit:' + group.id, idx: iIdx, count: group.items.length, label: item.product }" />
+                                <ng-container *ngTemplateOutlet="rowReorderCell; context: { listKey: workScopeMeta().itemReorderPrefix + group.id, idx: iIdx, count: group.items.length, label: item.product }" />
                               </td>
                               <td class="py-2.5 px-2">
-                                <input type="text" [(ngModel)]="item.product" list="wwProductSuggestions"
-                                       (ngModelChange)="onItemProductChange(group, item)" (blur)="onWoodworkChanged()"
-                                       class="w-full min-w-[120px] text-xs font-semibold text-stone-800 bg-transparent border-b border-transparent hover:border-stone-300 focus:outline-none" />
+                                <select [ngModel]="item.product" (ngModelChange)="onItemProductSelect(group, item, $event)"
+                                        class="w-full min-w-[145px] text-xs font-semibold text-stone-800 bg-white border border-stone-200 rounded-md px-2 py-1 focus:outline-none focus:border-amber-500">
+                                  @for (pName of productDropdownOptions(); track pName) {
+                                    <option [value]="pName">{{ pName }}</option>
+                                  }
+                                  @if (item.product && !isKnownProductOption(item.product)) {
+                                    <option [value]="item.product">{{ item.product }}</option>
+                                  }
+                                </select>
                                 @if (item.remarks) {
                                   <span class="text-[10px] text-amber-700 block truncate">{{ item.remarks }}</span>
                                 }
@@ -524,11 +573,11 @@ import {
                                 </select>
                               </td>
                               <td class="py-2.5 px-1">
-                                <input type="number" step="0.1" min="0" [(ngModel)]="item.width" (ngModelChange)="onLineItemDimensionChange(item)"
+                                <input type="number" step="0.1" min="0" [(ngModel)]="item.width" (ngModelChange)="onLineItemDimensionChange(group, item)"
                                        class="w-full min-w-[52px] text-xs px-1.5 py-1 text-center tabular-nums rounded border border-stone-200 bg-white focus:border-stone-400 focus:outline-none" />
                               </td>
                               <td class="py-2.5 px-1">
-                                <input type="number" step="0.1" min="0" [(ngModel)]="item.height" (ngModelChange)="onLineItemDimensionChange(item)"
+                                <input type="number" step="0.1" min="0" [(ngModel)]="item.height" (ngModelChange)="onLineItemDimensionChange(group, item)"
                                        class="w-full min-w-[52px] text-xs px-1.5 py-1 text-center tabular-nums rounded border border-stone-200 bg-white focus:border-stone-400 focus:outline-none" />
                               </td>
                               <td class="py-2.5 px-1.5 font-mono text-stone-600 text-xs font-medium text-right tabular-nums whitespace-nowrap">
@@ -542,9 +591,10 @@ import {
                                   @if (isFrameAndShutter(item.product)) {
                                     <select [ngModel]="getEffectiveHingeBrandForItem(item)"
                                             (ngModelChange)="onItemHingeBrandChange(group, item, $event)"
+                                            [disabled]="getItemQuality(item) === 'Luxury'"
                                             class="w-[68px] text-[10px] font-bold text-amber-950 bg-amber-50 border border-amber-300 rounded px-1 py-0.5 focus:ring-1 focus:ring-amber-500"
                                             title="Hardware brand: Hettich (₹120/sft) or Salice (-₹40 rate, ₹160/sft)">
-                                      <option value="Hettich">Hettich</option>
+                                      <option value="Hettich" [disabled]="getItemQuality(item) === 'Luxury'">Hettich</option>
                                       <option value="Salice">Salice</option>
                                     </select>
                                   }
@@ -592,7 +642,7 @@ import {
                 @if (selectedWoodworkRoom()!.groups.length === 0) {
                   <div class="bg-white rounded-2xl p-8 border border-stone-200/90 text-center">
                     <div class="w-12 h-12 rounded-2xl bg-amber-50 text-amber-900 border border-amber-200 flex items-center justify-center mx-auto mb-3">
-                      <app-icon name="Layers" [size]="22" />
+                      <app-icon [name]="isManualWorkTab() ? 'Sliders' : 'Layers'" [size]="22" />
                     </div>
                     <p class="text-stone-800 font-bold text-base mb-1">No unit groups added in {{ selectedWoodworkRoom()!.name }}</p>
                     <p class="text-xs text-stone-500 mb-5 max-w-md mx-auto">
@@ -628,41 +678,37 @@ import {
                   <div class="bg-stone-50/80 px-5 py-3.5 border-b border-stone-200 flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <span class="text-[10px] font-bold uppercase tracking-widest text-amber-900">Section Add-ons</span>
-                      <h3 class="text-sm font-bold text-stone-900">Modular Woodwork Extras &amp; Fixed Charges</h3>
+                      <h3 class="text-sm font-bold text-stone-900">{{ workScopeMeta().extrasTitle }}</h3>
                       <p class="text-xs text-stone-500 mt-0.5">
-                        Price = Entered Qty / Length / RFT × Rate · Uses Default Amount when no Qty, Length, or RFT is entered
+                        Price = Entered Qty × Rate · Uses Default Amount when no Qty is entered
                       </p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
-                      @if ((woodworkScope()?.extrasTotal || 0) === 0) {
+                      @if ((activeWorkScope()?.extrasTotal || 0) === 0) {
                         <button (click)="applyStandardWoodworkExtras()"
                                 class="text-[11px] font-bold px-2.5 py-1 rounded-lg border border-amber-800/30 bg-amber-50 hover:bg-amber-100 text-amber-900 transition-colors">
                           + Load Standard Extras
                         </button>
                       }
                       <span class="text-xs font-bold px-2.5 py-1 bg-white border border-stone-200 rounded-lg text-stone-700">
-                        Total Extras: {{ formatCurrency(woodworkScope()?.extrasTotal || 0) }}
+                        Total Extras: {{ formatCurrency(activeWorkScope()?.extrasTotal || 0) }}
                       </span>
                     </div>
                   </div>
 
-              <ng-container *ngTemplateOutlet="addonLinesTable; context: { $implicit: woodworkScope()?.extras?.addonLines ?? [], scopeKind: 'WOODWORK', billableSft: 0 }" />
+                  <ng-container *ngTemplateOutlet="addonLinesTable; context: { $implicit: activeWorkScope()?.extras?.addonLines ?? [], scopeKind: workScopeMeta().addonScopeKind, billableSft: 0 }" />
                 </div>
 
-                <datalist id="wwProductSuggestions">
-                  @for (pName of productSuggestions; track pName) {
-                    <option [value]="pName"></option>
-                  }
-                </datalist>
+
 
               </div>
             } @else {
               <div class="max-w-md mx-auto my-16 text-center bg-white p-8 rounded-2xl border border-stone-200/90 shadow-sm">
                 <div class="w-14 h-14 rounded-2xl bg-amber-50 text-amber-900 border border-amber-200 flex items-center justify-center mx-auto mb-3">
-                  <app-icon name="Layers" [size]="24" />
+                  <app-icon [name]="isManualWorkTab() ? 'Sliders' : 'Layers'" [size]="24" />
                 </div>
                 <h3 class="text-base font-bold text-stone-900 mb-1">No Space Selected</h3>
-                <p class="text-xs text-stone-500 mb-4">Select a room from the left sidebar or add a new space to start configuring woodwork units.</p>
+                <p class="text-xs text-stone-500 mb-4">Select a room from the left sidebar or add a new space to start configuring {{ workScopeMeta().scopeLabel.toLowerCase() }} units.</p>
                 <button (click)="openAddRoomModal()"
                         class="px-4 py-2 rounded-xl text-xs font-bold text-white btn-gold inline-flex items-center gap-1.5 shadow-xs">
                   <app-icon name="Plus" [size]="13" />
@@ -684,7 +730,7 @@ import {
               <div class="bg-white rounded-2xl p-5 border border-stone-200/90 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <div class="flex items-center gap-2 mb-1">
-                    <span class="text-[10px] font-bold uppercase tracking-widest text-amber-900">Scope 2 of 3</span>
+                    <span class="text-[10px] font-bold uppercase tracking-widest text-amber-900">Scope 1 of 6</span>
                     <span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold">10% Wastage Auto-Calc</span>
                     <div class="flex items-center gap-1 bg-white border border-stone-200 px-2 py-0.5 rounded-full text-[11px]">
                       <span class="text-stone-500 font-semibold">Quality:</span>
@@ -704,21 +750,25 @@ import {
                       {{ project()?.scopes?.falseCeiling ? '✓ Included in Quote' : 'Not Selected (Click to Enable)' }}
                     </button>
                   </div>
-                  <h2 class="text-xl font-bold text-stone-900 tracking-tight">False Ceiling &amp; Cove Work</h2>
+                  <h2 class="text-xl font-bold text-stone-900 tracking-tight">False Ceiling</h2>
                 </div>
 
                 <div class="flex items-center gap-3">
                   <div class="text-right">
                     <span class="text-xs text-stone-500 block">Ceiling Total</span>
-                    <span class="text-lg font-extrabold text-stone-900">
-                      {{ project()?.scopes?.falseCeiling ? formatCurrency(falseCeilingScope()?.grandTotal || 0) : 'Not Selected' }}
-                    </span>
+                    @if (project()?.scopes?.falseCeiling) {
+                      @if ((falseCeilingScope()?.discountPercent ?? 0) > 0 && (falseCeilingScope()?.grandTotalStandard ?? 0) > (falseCeilingScope()?.grandTotal ?? 0)) {
+                        <div class="flex items-baseline justify-end gap-1.5">
+                          <span class="text-xs text-stone-400 line-through">{{ formatCurrency(falseCeilingScope()!.grandTotalStandard!) }}</span>
+                          <span class="text-lg font-extrabold text-emerald-700">{{ formatCurrency(falseCeilingScope()!.grandTotal) }}</span>
+                        </div>
+                      } @else {
+                        <span class="text-lg font-extrabold text-stone-900">{{ formatCurrency(falseCeilingScope()?.grandTotal || 0) }}</span>
+                      }
+                    } @else {
+                      <span class="text-lg font-extrabold text-stone-900">Not Selected</span>
+                    }
                   </div>
-                  <button (click)="openAddCeilingModal()"
-                          class="px-4 py-2 rounded-xl text-xs font-bold text-white btn-gold flex items-center gap-1.5 shadow-xs">
-                    <app-icon name="Plus" [size]="14" />
-                    <span>Add Room</span>
-                  </button>
                 </div>
               </div>
 
@@ -729,7 +779,7 @@ import {
                   </div>
                   <h3 class="text-sm font-bold text-stone-900">False Ceiling is Not Selected for This Project</h3>
                   <p class="text-xs text-stone-500 mt-1 mb-4 max-w-md mx-auto">
-                    New quotations start without False Ceiling so totals reflect modular woodwork only. Click "+ Add Room" above or enable False Ceiling below if your client wants ceiling work.
+                    New quotations start without False Ceiling so totals reflect modular woodwork only. Click "+ Add Room" in the table below or enable False Ceiling here if your client wants ceiling work.
                   </p>
                   <button (click)="enableFalseCeilingScope()"
                           class="px-4 py-2 rounded-xl text-xs font-bold text-white btn-gold inline-flex items-center gap-1.5 shadow-xs">
@@ -741,30 +791,58 @@ import {
 
               <!-- Ceiling Rooms Table -->
               <div class="bg-white rounded-2xl border border-stone-200/90 shadow-xs overflow-hidden">
-                <div class="px-5 py-3.5 border-b border-stone-200 flex items-center justify-between">
-                  <h3 class="text-xs font-bold uppercase tracking-wider text-stone-700">Room-wise Ceiling Dimensions</h3>
-                  <span class="text-xs font-semibold text-stone-500">
-                    Total Billable Sft: <strong class="text-stone-900">{{ falseCeilingScope()?.totalBillableSft }} sft</strong>
-                  </span>
+                <div class="bg-stone-50/80 px-5 py-3.5 border-b border-stone-200 flex flex-wrap items-center justify-between gap-3">
+                  <div class="flex items-center gap-3 flex-wrap">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-stone-700">Room-wise Ceiling Dimensions</h3>
+                    <span class="text-xs font-semibold text-stone-500">
+                      Total Billable Sft: <strong class="text-stone-900">{{ falseCeilingScope()?.totalBillableSft || 0 }} sft</strong>
+                    </span>
+                    <span class="text-xs font-semibold text-stone-500">
+                      Total Billable Rft: <strong class="text-stone-900">{{ getCeilingTotalBillableRft() }} rft</strong>
+                    </span>
+                  </div>
+
+                  <div class="flex flex-wrap items-center gap-3 ml-auto">
+                    <div class="flex items-center gap-1.5 bg-white border border-stone-200 px-2.5 py-1 rounded-lg text-[11px]">
+                      <span class="text-stone-500 font-semibold">Discount:</span>
+                      <select [ngModel]="falseCeilingScope()?.discountPercent ?? 0"
+                              (ngModelChange)="onFalseCeilingDiscountChange($event)"
+                              aria-label="False ceiling discount"
+                              class="bg-transparent font-bold text-stone-800 focus:outline-none cursor-pointer">
+                        @for (pct of ceilingDiscountOptions; track pct) {
+                          <option [ngValue]="pct">{{ pct }}%</option>
+                        }
+                      </select>
+                    </div>
+
+                    <div class="text-right text-xs flex items-center gap-1.5">
+                      @if ((falseCeilingScope()?.discountPercent ?? 0) > 0 && (falseCeilingScope()?.roomsTotalStandard ?? falseCeilingScope()?.roomsTotal ?? 0) > 0) {
+                        <span class="text-[11px] text-stone-400 line-through">{{ formatCurrency(falseCeilingScope()!.roomsTotalStandard ?? falseCeilingScope()!.roomsTotal) }}</span>
+                        <span class="font-bold text-emerald-700">{{ formatCurrency(falseCeilingScope()!.roomsTotalDiscounted ?? falseCeilingScope()!.roomsTotal) }}</span>
+                      } @else {
+                        <span class="font-bold text-stone-900">{{ formatCurrency(falseCeilingScope()?.roomsTotal ?? 0) }}</span>
+                      }
+                    </div>
+                  </div>
                 </div>
 
                 <div class="overflow-x-auto">
-                  <table class="w-full text-left text-xs text-stone-700">
-                    <thead class="bg-stone-100/70 text-[10px] uppercase font-bold text-stone-500 tracking-wider border-b border-stone-200">
+                  <table class="w-full text-left text-xs text-stone-700 builder-num-table">
+                    <thead class="bg-stone-100/70 text-[10px] uppercase font-bold text-stone-500 tracking-wider border-b border-stone-200 whitespace-nowrap">
                       <tr>
-                        <th class="py-2.5 px-2.5 w-16">#</th>
-                        <th class="py-2.5 px-3 min-w-[140px]">Room Name</th>
-                        <th class="py-2.5 px-2 w-16">L (ft)</th>
-                        <th class="py-2.5 px-2 w-16">W (ft)</th>
-                        <th class="py-2.5 px-2 w-20">Gross (sft)</th>
-                        <th class="py-2.5 px-2 w-24">Billable (+10%)</th>
-                        <th class="py-2.5 px-2 w-18" title="Length (ft) for RFT perimeter calculation (2 × (L + W))">RFT L (ft)</th>
-                        <th class="py-2.5 px-2 w-18" title="Width (ft) for RFT perimeter calculation (2 × (L + W))">RFT W (ft)</th>
-                        <th class="py-2.5 px-2 w-24">RFT</th>
-                        <th class="py-2.5 px-2 w-20">Adj (+/- sft)</th>
-                        <th class="py-2.5 px-2 w-20">Rate (₹)</th>
-                        <th class="py-2.5 px-3 w-24 text-right">Amount (₹)</th>
-                        <th class="py-2.5 px-2 w-8"></th>
+                        <th class="py-2.5 px-2 w-12">#</th>
+                        <th class="py-2.5 px-2 w-[160px]">Room Name</th>
+                        <th class="py-2.5 px-1.5">Length (ft)</th>
+                        <th class="py-2.5 px-1.5">Width (ft)</th>
+                        <th class="py-2.5 px-1.5">Area</th>
+                        <th class="py-2.5 px-1.5">Billable (+10%)</th>
+                        <th class="py-2.5 px-1.5" title="Length (ft) for Total RFT calculation (RFT Length × RFT Width × Iterations)">RFT Length (ft)</th>
+                        <th class="py-2.5 px-1.5" title="Width (ft) for Total RFT calculation (RFT Length × RFT Width × Iterations)">RFT Width (ft)</th>
+                        <th class="py-2.5 px-1.5" title="Number of iterations (Total RFT = RFT Length × RFT Width × Iterations)">Iterations</th>
+                        <th class="py-2.5 px-1.5">Total RFT</th>
+                        <th class="py-2.5 px-1.5">Rate (₹)</th>
+                        <th class="py-2.5 px-2 text-right">Total Amount (₹)</th>
+                        <th class="py-2.5 px-1.5 w-7"></th>
                       </tr>
                     </thead>
                     <tbody class="divide-y divide-stone-100">
@@ -772,66 +850,58 @@ import {
                         <tr [attr.data-reorder-list]="'ceilingRooms'"
                             [attr.data-reorder-idx]="idx"
                             [class]="getRowDragClass('ceilingRooms', idx, 'hover:bg-amber-50/30 transition-colors')">
-                          <td class="py-2.5 px-2.5">
+                          <td class="py-2.5 px-2">
                             <ng-container *ngTemplateOutlet="rowReorderCell; context: { listKey: 'ceilingRooms', idx: idx, count: falseCeilingScope()!.rooms.length, label: room.roomName }" />
                           </td>
-                          <td class="py-2.5 px-3">
+                          <td class="py-2.5 px-2 w-[160px]">
                             <input type="text" [(ngModel)]="room.roomName" (blur)="onFalseCeilingChanged()"
-                                   class="w-full text-xs font-semibold text-stone-800 bg-transparent border-b border-transparent hover:border-stone-300 focus:outline-none" />
-                            @if (room.manualAdjustmentSft !== 0 || room.adjustmentReason) {
-                              <input type="text" [(ngModel)]="room.adjustmentReason" (blur)="onFalseCeilingChanged()"
-                                     placeholder="Reason for adjustment..."
-                                     class="w-full text-[10px] text-amber-800 bg-amber-50/70 rounded px-1.5 py-0.5 mt-1 border border-amber-200/80 focus:outline-none" />
-                            }
+                                   aria-label="Room Name"
+                                   class="w-[148px] text-xs font-semibold text-stone-800 bg-transparent border-b border-transparent hover:border-stone-300 focus:border-stone-400 focus:outline-none" />
                           </td>
-                          <td class="py-2.5 px-2">
+                          <td class="py-2.5 px-1.5">
                             <input type="number" step="0.5" min="0" [(ngModel)]="room.length" (ngModelChange)="onCeilingDimensionChange(room)"
-                                   class="w-full text-xs px-2 py-1 rounded border border-stone-200 bg-white" />
+                                   class="w-full min-w-[54px] text-xs px-1.5 py-1 rounded border border-stone-200 bg-white tabular-nums" />
                           </td>
-                          <td class="py-2.5 px-2">
+                          <td class="py-2.5 px-1.5">
                             <input type="number" step="0.5" min="0" [(ngModel)]="room.width" (ngModelChange)="onCeilingDimensionChange(room)"
-                                   class="w-full text-xs px-2 py-1 rounded border border-stone-200 bg-white" />
+                                   class="w-full min-w-[54px] text-xs px-1.5 py-1 rounded border border-stone-200 bg-white tabular-nums" />
                           </td>
-                          <td class="py-2.5 px-2 font-mono text-stone-500">
+                          <td class="py-2.5 px-1.5 font-mono text-stone-500 whitespace-nowrap">
                             {{ room.grossArea }}
                           </td>
-                          <td class="py-2.5 px-2 font-mono font-bold text-stone-900">
+                          <td class="py-2.5 px-1.5 font-mono font-bold text-stone-900 whitespace-nowrap">
                             {{ room.billableSft }}
                           </td>
-                          <td class="py-2.5 px-2">
+                          <td class="py-2.5 px-1.5">
                             <input type="number" step="0.5" min="0" [(ngModel)]="room.rftLength" (ngModelChange)="onCeilingRftDimensionChange(room)"
                                    placeholder="0"
-                                   class="w-full text-xs px-1.5 py-1 rounded border border-stone-200 bg-white" />
+                                   class="w-full min-w-[58px] text-xs px-1.5 py-1 rounded border border-stone-200 bg-white tabular-nums" />
                           </td>
-                          <td class="py-2.5 px-2">
+                          <td class="py-2.5 px-1.5">
                             <input type="number" step="0.5" min="0" [(ngModel)]="room.rftWidth" (ngModelChange)="onCeilingRftDimensionChange(room)"
                                    placeholder="0"
-                                   class="w-full text-xs px-1.5 py-1 rounded border border-stone-200 bg-white" />
+                                   class="w-full min-w-[58px] text-xs px-1.5 py-1 rounded border border-stone-200 bg-white tabular-nums" />
                           </td>
-                          <td class="py-2.5 px-2">
-                            <div class="flex items-center gap-1">
-                              <input type="number" min="0" [(ngModel)]="room.rft" (ngModelChange)="onCeilingDimensionChange(room)"
-                                     class="w-full text-xs px-2 py-1 rounded border border-stone-200 bg-white" />
-                              <button (click)="fillCeilingPerimeterRft(room)"
-                                      class="text-[9px] font-bold px-1.5 py-1 rounded bg-stone-100 hover:bg-amber-100 text-stone-600 hover:text-amber-900 shrink-0"
-                                      title="Fill room perimeter 2×(L+W) into RFT">
-                                Peri
-                              </button>
-                            </div>
+                          <td class="py-2.5 px-1.5">
+                            <input type="number" step="1" min="0" [(ngModel)]="room.rft" (ngModelChange)="onCeilingRftDimensionChange(room)"
+                                   placeholder="0" aria-label="Iterations"
+                                   class="w-full min-w-[54px] text-xs px-1.5 py-1 rounded border border-stone-200 bg-white tabular-nums" />
                           </td>
-                          <td class="py-2.5 px-2">
-                            <input type="number" step="1" [(ngModel)]="room.manualAdjustmentSft" (ngModelChange)="onCeilingDimensionChange(room)"
-                                   class="w-full text-xs px-2 py-1 rounded border border-stone-200 bg-white text-amber-900"
-                                   placeholder="0" title="Adjustment (+/- sft) with reason" />
+                          <td class="py-2.5 px-1.5">
+                            <input type="number" step="0.5" min="0"
+                                   [ngModel]="getCeilingRoomTotalRft(room)"
+                                   (ngModelChange)="onCeilingTotalRftChange(room, $event)"
+                                   class="w-full min-w-[54px] text-xs px-1.5 py-1 rounded border border-stone-200 bg-white text-amber-900 font-semibold tabular-nums"
+                                   placeholder="0" title="Total RFT included in Total Amount" />
                           </td>
-                          <td class="py-2.5 px-2">
+                          <td class="py-2.5 px-1.5">
                             <input type="number" min="0" [(ngModel)]="room.rate" (ngModelChange)="onCeilingDimensionChange(room)"
-                                   class="w-full text-xs px-2 py-1 rounded border border-stone-200 bg-white" />
+                                   class="w-full min-w-[52px] text-xs px-1.5 py-1 rounded border border-stone-200 bg-white tabular-nums" />
                           </td>
-                          <td class="py-2.5 px-3 text-right font-bold text-stone-900">
+                          <td class="py-2.5 px-2 text-right font-bold text-stone-900 whitespace-nowrap tabular-nums">
                             {{ formatCurrency(room.total) }}
                           </td>
-                          <td class="py-2.5 px-2 text-right">
+                          <td class="py-2.5 px-1.5 text-right">
                             <button (click)="deleteFalseCeilingRoom(idx)" class="text-stone-300 hover:text-red-600 transition-colors">
                               <app-icon name="X" [size]="13" />
                             </button>
@@ -839,6 +909,17 @@ import {
                         </tr>
                       }
                     </tbody>
+                    <tfoot>
+                      <tr class="bg-stone-50/50 border-t border-stone-100">
+                        <td colspan="13" class="p-2.5">
+                          <button type="button" (click)="openAddCeilingModal()"
+                                  class="w-full py-2 px-4 rounded-xl border border-dashed border-stone-300 bg-white hover:bg-amber-50/60 hover:border-amber-400 text-xs font-semibold text-stone-700 hover:text-amber-950 transition-colors flex items-center justify-center gap-1.5 shadow-xs">
+                            <app-icon name="Plus" [size]="13" />
+                            <span>Add Room</span>
+                          </button>
+                        </td>
+                      </tr>
+                    </tfoot>
                   </table>
                 </div>
               </div>
@@ -850,16 +931,30 @@ import {
                     <span class="text-[10px] font-bold uppercase tracking-widest text-amber-900">Section Add-ons</span>
                     <h3 class="text-sm font-bold text-stone-900">Derived Technical Charges &amp; Electrical Schedule</h3>
                     <p class="text-xs text-stone-500 mt-0.5">
-                      Price = Length × Width × Rate (when both L &amp; W entered), else Entered Qty / Length / Width / RFT × Rate, else Default Amount ({{ falseCeilingScope()?.totalBillableSft || 0 }} sft ceiling area)
+                      Price = Entered Qty × Rate, else Default Amount ({{ getCeilingAutoAddonQty() }} = Billable Sft + Rft for auto-calculated lines)
                     </p>
                   </div>
                   <div class="flex flex-wrap items-center gap-2">
-                    @if ((falseCeilingScope()?.electricianCharges || 0) === 0 && (falseCeilingScope()?.floorProtection || 0) === 0) {
-                      <button (click)="applyStandardCeilingCharges()"
-                              class="text-[11px] font-bold px-2.5 py-1 rounded-lg border border-amber-800/30 bg-amber-50 hover:bg-amber-100 text-amber-900 transition-colors">
-                        + Load Standard Technical Charges
+                    <div class="flex items-center gap-2 bg-white border border-stone-200 px-2.5 py-1 rounded-lg text-[11px]">
+                      <span class="text-stone-600 font-semibold">Default Price</span>
+                      <button
+                        type="button"
+                        role="switch"
+                        [attr.aria-checked]="isDefaultCeilingPriceEnabled()"
+                        (click)="toggleDefaultCeilingCharges()"
+                        [class]="'relative inline-flex h-4 w-8 shrink-0 cursor-pointer items-center rounded-full transition-colors focus:outline-none ' +
+                          (isDefaultCeilingPriceEnabled() ? 'bg-emerald-600' : 'bg-stone-300')"
+                        title="Toggle default lump-sum technical charges">
+                        <span
+                          [class]="'inline-block h-3 w-3 transform rounded-full bg-white shadow-xs transition-transform ' +
+                            (isDefaultCeilingPriceEnabled() ? 'translate-x-4' : 'translate-x-0.5')">
+                        </span>
                       </button>
-                    }
+                      <span class="text-[10px] font-bold uppercase tracking-wider"
+                            [class]="isDefaultCeilingPriceEnabled() ? 'text-emerald-700' : 'text-stone-400'">
+                        {{ isDefaultCeilingPriceEnabled() ? 'On' : 'Off' }}
+                      </span>
+                    </div>
                     <div class="flex items-center gap-1.5 bg-white border border-stone-200 px-2.5 py-1 rounded-lg text-[11px]">
                       <span class="text-stone-500 font-semibold">Ceiling GST:</span>
                       <select [(ngModel)]="falseCeilingScope()!.gstPercent" (ngModelChange)="onFalseCeilingChanged()"
@@ -871,7 +966,7 @@ import {
                   </div>
                 </div>
 
-                <ng-container *ngTemplateOutlet="addonLinesTable; context: { $implicit: falseCeilingScope()?.addonLines ?? [], scopeKind: 'CEILING', billableSft: falseCeilingScope()?.totalBillableSft || 0 }" />
+                <ng-container *ngTemplateOutlet="addonLinesTable; context: { $implicit: falseCeilingScope()?.addonLines ?? [], scopeKind: 'CEILING', billableSft: getCeilingAutoAddonQty() }" />
               </div>
 
             </div>
@@ -881,44 +976,65 @@ import {
         <!-- ============================================================== -->
         <!-- SCOPE 3: ACCESSORIES BUILDER                                   -->
         <!-- ============================================================== -->
-        @if (activeScope() === 'ACCESSORIES') {
+        <!-- ============================================================== -->
+        <!-- SCOPES 4–6: CATALOG CARD BUILDER (ACCESSORIES / APPLIANCES / OTHERS) -->
+        <!-- ============================================================== -->
+        @if (activeCatalogMeta(); as catMeta) {
           <main #canvasScroll class="flex-1 min-w-0 overflow-y-auto p-3 sm:p-5" style="background:#FAF8F5">
             <div class="max-w-[1380px] mx-auto space-y-5">
 
-              <!-- Accessories Header -->
+              <!-- Catalog Scope Header -->
               <div class="bg-white rounded-2xl p-5 border border-stone-200/90 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <div class="flex items-center gap-2 mb-1">
-                    <span class="text-[10px] font-bold uppercase tracking-widest text-amber-900">Scope 3 of 3</span>
-                    <span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 font-bold">Auto-flows into Woodwork</span>
-                    <button (click)="toggleAccessoriesScope()"
+                    <span class="text-[10px] font-bold uppercase tracking-widest text-amber-900">{{ catMeta.scopeTag }}</span>
+                    @if (catMeta.autoFlowsText) {
+                      <span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 font-bold">{{ catMeta.autoFlowsText }}</span>
+                    } @else {
+                      <span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold">Added to Quote Total</span>
+                    }
+                    <button (click)="toggleActiveCatalogScope()"
                             [class]="'text-[11px] px-2.5 py-0.5 rounded-full font-bold border transition-colors ' +
-                              (project()?.scopes?.accessories
+                              (activeCatalogEnabled()
                                 ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
                                 : 'bg-stone-100 text-stone-600 border-stone-300 hover:bg-stone-200')">
-                      {{ project()?.scopes?.accessories ? '✓ Included (' + selectedAccessoryCount() + ' selected)' : 'Not Selected (₹0)' }}
+                      {{ activeCatalogEnabled() ? '✓ Included (' + activeCatalogSelectedCount() + ' selected)' : 'Not Selected (₹0)' }}
                     </button>
                   </div>
-                  <h2 class="text-xl font-bold text-stone-900 tracking-tight">Kitchen Modular Hardware &amp; Accessories</h2>
+                  <h2 class="text-xl font-bold text-stone-900 tracking-tight">{{ catMeta.title }}</h2>
                   <p class="text-xs text-stone-500 mt-0.5">
-                    Select pullouts, tandems, cutlery trays, and appliance shutters. Set quantity above 0 to include in your Modular quotation.
+                    {{ catMeta.subtitle }}
                   </p>
                 </div>
 
                 <div class="flex items-center gap-3">
+                  <div class="flex items-center gap-1.5 bg-white border border-stone-200 px-2.5 py-1 rounded-lg text-[11px]">
+                    <span class="text-stone-500 font-semibold">Discount:</span>
+                    <select [ngModel]="activeCatalogScope()?.discountPercent ?? 0"
+                            (ngModelChange)="onCatalogDiscountChange($event)"
+                            aria-label="Catalog discount"
+                            class="bg-transparent border-0 font-bold text-stone-700 focus:ring-0 cursor-pointer text-[11px] pr-1">
+                      <option [value]="0">0%</option>
+                      <option [value]="5">5%</option>
+                      <option [value]="10">10%</option>
+                      <option [value]="15">15%</option>
+                      <option [value]="20">20%</option>
+                      <option [value]="25">25%</option>
+                    </select>
+                  </div>
                   <div class="text-right">
-                    <span class="text-xs text-stone-500 block">Accessories Total</span>
+                    <span class="text-xs text-stone-500 block">{{ catMeta.totalLabel }}</span>
                     <span class="text-xl font-extrabold text-stone-900">
-                      {{ project()?.scopes?.accessories ? formatCurrency(accessoryScope()?.total || 0) : '₹0' }}
+                      {{ activeCatalogEnabled() ? formatCurrency(activeCatalogScope()?.total || 0) : '₹0' }}
                     </span>
                   </div>
-                  @if (selectedAccessoryCount() > 0) {
-                    <button (click)="clearAllAccessories()"
+                  @if (activeCatalogSelectedCount() > 0) {
+                    <button (click)="clearAllCatalogItems()"
                             class="px-3 py-2 rounded-xl text-xs font-semibold border border-stone-300 text-stone-600 bg-white hover:bg-stone-50 transition-colors">
-                      Clear ({{ selectedAccessoryCount() }})
+                      Clear ({{ activeCatalogSelectedCount() }})
                     </button>
                   }
-                  <button (click)="openAddAccessoryModal()"
+                  <button (click)="openAddCatalogItemModal()"
                           class="px-3.5 py-2 rounded-xl text-xs font-bold border border-amber-800/30 text-amber-900 bg-amber-50 hover:bg-amber-100 flex items-center gap-1.5 transition-colors shadow-xs">
                     <app-icon name="Plus" [size]="13" />
                     <span>Add Item</span>
@@ -926,21 +1042,26 @@ import {
                 </div>
               </div>
 
-              <!-- Accessories Grid -->
+              <!-- Catalog Cards Grid -->
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                @for (item of accessoryScope()?.items ?? []; track item.id; let idx = $index) {
-                  <div [attr.data-reorder-list]="'accessories'"
+                @for (item of activeCatalogScope()?.items ?? []; track item.id; let idx = $index) {
+                  <div [attr.data-reorder-list]="catMeta.listKey"
                        [attr.data-reorder-idx]="idx"
-                       [class]="getRowDragClass('accessories', idx, 'bg-white rounded-2xl p-5 border shadow-xs flex items-center justify-between gap-4 transition-all ' +
+                       [class]="getRowDragClass(catMeta.listKey, idx, 'bg-white rounded-2xl p-5 border shadow-xs flex items-center justify-between gap-4 transition-all ' +
                          (item.quantity > 0 ? 'border-amber-400 ring-1 ring-amber-200/70' : 'border-stone-200/90'))">
                     <div class="flex items-center gap-3 min-w-0">
-                      <ng-container *ngTemplateOutlet="rowReorderCell; context: { listKey: 'accessories', idx: idx, count: accessoryScope()!.items.length, showIndex: false, label: item.name }" />
+                      <ng-container *ngTemplateOutlet="rowReorderCell; context: { listKey: catMeta.listKey, idx: idx, count: activeCatalogScope()!.items.length, showIndex: false, label: item.name }" />
                       <div [class]="'w-12 h-12 rounded-xl flex items-center justify-center font-bold text-sm border shrink-0 ' +
                         (item.quantity > 0 ? 'bg-amber-100 text-amber-950 border-amber-300' : 'bg-amber-50 text-amber-900 border-amber-200/60')">
-                        <app-icon name="Package" [size]="20" />
+                        <app-icon [name]="catMeta.icon" [size]="20" />
                       </div>
                       <div class="min-w-0">
                         <h4 class="font-bold text-stone-900 text-sm truncate">{{ item.name }}</h4>
+                        @if (item.brand || item.model) {
+                          <p class="text-[10px] text-amber-700 font-semibold truncate">
+                            {{item.brand}}{{(item.brand && item.model) ? ' · ' : ''}}{{item.model}}
+                          </p>
+                        }
                         <p class="text-xs text-stone-500 mt-0.5 leading-snug">{{ item.description }}</p>
                         <p class="text-xs font-bold text-amber-900 mt-1">₹{{ item.rate.toLocaleString('en-IN') }} / unit</p>
                       </div>
@@ -950,14 +1071,14 @@ import {
                     <div class="text-right shrink-0">
                       <div class="flex items-center justify-end gap-1.5">
                         <div class="flex items-center border border-stone-300 rounded-xl overflow-hidden bg-white shadow-xs">
-                          <button (click)="decrementAccessory(item)" class="px-2.5 py-1 text-stone-600 hover:bg-stone-100 text-sm font-bold">-</button>
-                          <input type="number" min="0" [(ngModel)]="item.quantity" (ngModelChange)="onAccessoryChanged()"
+                          <button (click)="decrementCatalogItem(item)" class="px-2.5 py-1 text-stone-600 hover:bg-stone-100 text-sm font-bold">-</button>
+                          <input type="number" min="0" [(ngModel)]="item.quantity" (ngModelChange)="onCatalogItemsChanged()"
                                  class="w-12 text-center text-xs font-bold border-x border-stone-200 py-1 focus:outline-none" />
-                          <button (click)="incrementAccessory(item)" class="px-2.5 py-1 text-stone-600 hover:bg-stone-100 text-sm font-bold">+</button>
+                          <button (click)="incrementCatalogItem(item)" class="px-2.5 py-1 text-stone-600 hover:bg-stone-100 text-sm font-bold">+</button>
                         </div>
-                        <button (click)="deleteAccessoryItem(idx)"
+                        <button (click)="deleteCatalogItem(idx)"
                                 class="text-stone-300 hover:text-red-600 p-1 transition-colors"
-                                title="Remove accessory from list">
+                                title="Remove item from list">
                           <app-icon name="X" [size]="13" />
                         </button>
                       </div>
@@ -972,7 +1093,7 @@ import {
         }
 
         <!-- ============================================================== -->
-        <!-- SCOPE 4: PAYMENT SCHEDULE & CONSOLIDATED SUMMARY               -->
+        <!-- SCOPE 7: PAYMENT SCHEDULE & CONSOLIDATED SUMMARY               -->
         <!-- ============================================================== -->
         @if (activeScope() === 'SUMMARY') {
           <main #canvasScroll class="flex-1 min-w-0 overflow-y-auto p-3 sm:p-5" style="background:#FAF8F5">
@@ -991,26 +1112,10 @@ import {
                   </button>
                 </div>
 
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-                  <!-- Modular Scope Card -->
-                  <div class="p-4 rounded-xl bg-stone-50 border border-stone-200">
-                    <span class="text-[10px] uppercase font-bold text-stone-500">Scope 1</span>
-                    <h4 class="font-bold text-stone-900 text-sm mb-2">Modular Woodwork</h4>
-                    <div class="space-y-1 text-xs">
-                      <div class="flex justify-between text-stone-500">
-                        <span>Standard:</span>
-                        <span class="line-through">{{ formatCurrency(woodworkScope()?.grandTotalStandard || 0) }}</span>
-                      </div>
-                      <div class="flex justify-between font-bold text-stone-900 text-sm">
-                        <span>Discounted:</span>
-                        <span>{{ formatCurrency(woodworkScope()?.grandTotalDiscounted || 0) }}</span>
-                      </div>
-                    </div>
-                  </div>
-
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
                   <!-- False Ceiling Card -->
                   <div class="p-4 rounded-xl bg-stone-50 border border-stone-200">
-                    <span class="text-[10px] uppercase font-bold text-stone-500">Scope 2</span>
+                    <span class="text-[10px] uppercase font-bold text-stone-500">Scope 1</span>
                     <h4 class="font-bold text-stone-900 text-sm mb-2">False Ceiling Work</h4>
                     @if (project()?.scopes?.falseCeiling) {
                       <div class="space-y-1 text-xs">
@@ -1018,10 +1123,21 @@ import {
                           <span>Area:</span>
                           <span>{{ falseCeilingScope()?.totalBillableSft }} sft</span>
                         </div>
-                        <div class="flex justify-between font-bold text-stone-900 text-sm">
-                          <span>Ceiling Total:</span>
-                          <span>{{ formatCurrency(falseCeilingScope()?.grandTotal || 0) }}</span>
-                        </div>
+                        @if ((falseCeilingScope()?.discountPercent ?? 0) > 0 && (falseCeilingScope()?.grandTotalStandard ?? 0) > (falseCeilingScope()?.grandTotal ?? 0)) {
+                          <div class="flex justify-between text-stone-500">
+                            <span>Standard:</span>
+                            <span class="line-through">{{ formatCurrency(falseCeilingScope()!.grandTotalStandard!) }}</span>
+                          </div>
+                          <div class="flex justify-between font-bold text-emerald-700 text-sm">
+                            <span>Discounted:</span>
+                            <span>{{ formatCurrency(falseCeilingScope()?.grandTotal || 0) }}</span>
+                          </div>
+                        } @else {
+                          <div class="flex justify-between font-bold text-stone-900 text-sm">
+                            <span>Ceiling Total:</span>
+                            <span>{{ formatCurrency(falseCeilingScope()?.grandTotal || 0) }}</span>
+                          </div>
+                        }
                       </div>
                     } @else {
                       <p class="text-xs text-stone-500 italic">Not selected for this project</p>
@@ -1031,18 +1147,70 @@ import {
                     }
                   </div>
 
-                  <!-- Accessories Card -->
+                  <!-- Manual Works Card -->
+                  <div class="p-4 rounded-xl bg-stone-50 border border-stone-200">
+                    <span class="text-[10px] uppercase font-bold text-stone-500">Scope 2</span>
+                    <h4 class="font-bold text-stone-900 text-sm mb-2">Manual Works</h4>
+                    <div class="space-y-1 text-xs">
+                      @if ((manualWorksScope()?.savingsTotal || 0) > 0) {
+                        <div class="flex justify-between text-stone-500">
+                          <span>Standard:</span>
+                          <span class="line-through">{{ formatCurrency(manualWorksScope()?.grandTotalStandard || 0) }}</span>
+                        </div>
+                        <div class="flex justify-between font-bold text-emerald-700 text-sm">
+                          <span>Discounted:</span>
+                          <span>{{ formatCurrency(manualWorksScope()?.grandTotalDiscounted || 0) }}</span>
+                        </div>
+                      } @else {
+                        <div class="flex justify-between font-bold text-stone-900 text-sm">
+                          <span>Total:</span>
+                          <span>{{ formatCurrency(manualWorksScope()?.grandTotalDiscounted || 0) }}</span>
+                        </div>
+                      }
+                      <button (click)="setActiveScope('MANUAL_WORKS')" class="text-[11px] font-bold text-amber-900 underline mt-1">
+                        Edit Manual Works →
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Modular Scope Card -->
                   <div class="p-4 rounded-xl bg-stone-50 border border-stone-200">
                     <span class="text-[10px] uppercase font-bold text-stone-500">Scope 3</span>
-                    <h4 class="font-bold text-stone-900 text-sm mb-2">Kitchen Accessories</h4>
+                    <h4 class="font-bold text-stone-900 text-sm mb-2">Modular Woodwork</h4>
+                    <div class="space-y-1 text-xs">
+                      @if ((woodworkScope()?.savingsTotal || 0) > 0) {
+                        <div class="flex justify-between text-stone-500">
+                          <span>Standard:</span>
+                          <span class="line-through">{{ formatCurrency(woodworkScope()?.grandTotalStandard || 0) }}</span>
+                        </div>
+                        <div class="flex justify-between font-bold text-emerald-700 text-sm">
+                          <span>Discounted:</span>
+                          <span>{{ formatCurrency(woodworkScope()?.grandTotalDiscounted || 0) }}</span>
+                        </div>
+                      } @else {
+                        <div class="flex justify-between font-bold text-stone-900 text-sm">
+                          <span>Total:</span>
+                          <span>{{ formatCurrency(woodworkScope()?.grandTotalDiscounted || 0) }}</span>
+                        </div>
+                      }
+                      <button (click)="setActiveScope('MODULAR')" class="text-[11px] font-bold text-amber-900 underline mt-1">
+                        Edit Modular Woodwork →
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Accessories Card -->
+                  <div class="p-4 rounded-xl bg-stone-50 border border-stone-200">
+                    <span class="text-[10px] uppercase font-bold text-stone-500">Scope 4</span>
+                    <h4 class="font-bold text-stone-900 text-sm mb-2">Accessories</h4>
                     @if (project()?.scopes?.accessories && (accessoryScope()?.total || 0) > 0) {
                       <div class="space-y-1 text-xs">
                         <div class="flex justify-between text-stone-500">
-                          <span>Status:</span>
-                          <span class="text-emerald-700 font-semibold">Flows into Modular</span>
+                          <span>Items:</span>
+                          <span>{{ selectedAccessoryCount() }} selected</span>
                         </div>
                         <div class="flex justify-between font-bold text-stone-900 text-sm">
-                          <span>Amount:</span>
+                          <span>Total:</span>
                           <span>{{ formatCurrency(accessoryScope()?.total || 0) }}</span>
                         </div>
                       </div>
@@ -1053,6 +1221,52 @@ import {
                       </button>
                     }
                   </div>
+
+                  <!-- Appliances Card -->
+                  <div class="p-4 rounded-xl bg-stone-50 border border-stone-200">
+                    <span class="text-[10px] uppercase font-bold text-stone-500">Scope 5</span>
+                    <h4 class="font-bold text-stone-900 text-sm mb-2">Appliances</h4>
+                    @if (project()?.scopes?.appliances && (appliancesScope()?.total || 0) > 0) {
+                      <div class="space-y-1 text-xs">
+                        <div class="flex justify-between text-stone-500">
+                          <span>Items:</span>
+                          <span>{{ selectedAppliancesCount() }} selected</span>
+                        </div>
+                        <div class="flex justify-between font-bold text-stone-900 text-sm">
+                          <span>Total:</span>
+                          <span>{{ formatCurrency(appliancesScope()?.total || 0) }}</span>
+                        </div>
+                      </div>
+                    } @else {
+                      <p class="text-xs text-stone-500 italic">No appliances selected</p>
+                      <button (click)="setActiveScope('APPLIANCES')" class="text-[11px] font-bold text-amber-900 underline mt-1.5">
+                        Browse Appliances →
+                      </button>
+                    }
+                  </div>
+
+                  <!-- Others Card -->
+                  <div class="p-4 rounded-xl bg-stone-50 border border-stone-200">
+                    <span class="text-[10px] uppercase font-bold text-stone-500">Scope 6</span>
+                    <h4 class="font-bold text-stone-900 text-sm mb-2">Others</h4>
+                    @if (project()?.scopes?.others && (othersScope()?.total || 0) > 0) {
+                      <div class="space-y-1 text-xs">
+                        <div class="flex justify-between text-stone-500">
+                          <span>Items:</span>
+                          <span>{{ selectedOthersCount() }} selected</span>
+                        </div>
+                        <div class="flex justify-between font-bold text-stone-900 text-sm">
+                          <span>Total:</span>
+                          <span>{{ formatCurrency(othersScope()?.total || 0) }}</span>
+                        </div>
+                      </div>
+                    } @else {
+                      <p class="text-xs text-stone-500 italic">No other items selected</p>
+                      <button (click)="setActiveScope('OTHERS')" class="text-[11px] font-bold text-amber-900 underline mt-1.5">
+                        Browse Other Items →
+                      </button>
+                    }
+                  </div>
                 </div>
 
                 <!-- Combined Totals Banner -->
@@ -1060,12 +1274,16 @@ import {
                   <div>
                     <p class="text-xs text-stone-400">Total Investment Value</p>
                     <p class="text-2xl font-extrabold text-amber-400 mt-0.5">{{ formatCurrency(combinedTotals().combinedGrandTotal) }}</p>
-                    <p class="text-xs text-stone-300 mt-1">Standard Price: <span class="line-through text-stone-400">{{ formatCurrency(combinedTotals().combinedStandardTotal) }}</span></p>
+                    @if (combinedTotals().savingsAmount > 0) {
+                      <p class="text-xs text-stone-300 mt-1">Standard Price: <span class="line-through text-stone-400">{{ formatCurrency(combinedTotals().combinedStandardTotal) }}</span></p>
+                    }
                   </div>
                   <div class="text-left sm:text-right">
-                    <span class="inline-block px-3 py-1 bg-emerald-900/60 border border-emerald-500/30 text-emerald-300 text-xs font-bold rounded-lg mb-1">
-                      Total Savings: {{ formatCurrency(combinedTotals().savingsAmount) }}
-                    </span>
+                    @if (combinedTotals().savingsAmount > 0) {
+                      <span class="inline-block px-3 py-1 bg-emerald-900/60 border border-emerald-500/30 text-emerald-300 text-xs font-bold rounded-lg mb-1">
+                        Total Savings: {{ formatCurrency(combinedTotals().savingsAmount) }}
+                      </span>
+                    }
                     <p class="text-[11px] text-stone-400">Includes 18% GST on modular scope</p>
                   </div>
                 </div>
@@ -1139,113 +1357,6 @@ import {
         }
 
       </div>
-
-      <!-- Quotation Summary Slide-over Drawer (opened via Preview button next to Reset Demo) -->
-      @if (summaryDrawerOpen()) {
-        <div class="fixed inset-0 bg-black/50 backdrop-blur-xs z-30" (click)="summaryDrawerOpen.set(false)"></div>
-        <aside class="fixed right-0 top-0 h-full w-80 max-w-full bg-[#1a1714] text-white flex flex-col justify-between overflow-y-auto border-l border-stone-800 shadow-2xl z-40">
-          <div class="p-5">
-
-            <!-- Panel Header -->
-            <div class="flex items-center justify-between pb-3.5 border-b border-stone-800 mb-4">
-              <div>
-                <span class="text-[10px] font-bold uppercase tracking-widest text-amber-400">LA ITALIYA</span>
-                <p class="text-xs font-bold text-stone-200">Quotation Summary</p>
-              </div>
-              <div class="flex items-center gap-2">
-                <span class="text-[10px] font-bold text-stone-400 bg-stone-800 px-2 py-0.5 rounded-full">
-                  {{ project()?.quotationNumber || 'Draft' }}
-                </span>
-                <button (click)="summaryDrawerOpen.set(false)" class="text-stone-400 hover:text-white p-0.5" title="Close Summary">
-                  <app-icon name="X" [size]="16" />
-                </button>
-              </div>
-            </div>
-
-            <!-- Commercial breakdown rows -->
-            <div class="space-y-2.5 text-xs">
-              <!-- Modular Woodwork -->
-              <div class="flex justify-between items-center text-stone-300">
-                <span>Modular Woodwork</span>
-                <span class="font-bold text-white">{{ formatCurrency((project()?.scopes?.woodwork ?? true) ? (woodworkScope()?.totalDiscounted || 0) : 0) }}</span>
-              </div>
-              <div class="flex justify-between text-[11px] text-stone-400 pl-2">
-                <span>Std Price:</span>
-                <span class="line-through">{{ formatCurrency((project()?.scopes?.woodwork ?? true) ? (woodworkScope()?.totalStandard || 0) : 0) }}</span>
-              </div>
-
-              <!-- False Ceiling -->
-              <div class="flex justify-between items-center text-stone-300 pt-1 border-t border-stone-800/80">
-                <span>False Ceiling Scope</span>
-                @if (project()?.scopes?.falseCeiling) {
-                  <span class="font-bold text-white">{{ formatCurrency(falseCeilingScope()?.grandTotal || 0) }}</span>
-                } @else {
-                  <span class="text-stone-500 italic text-[11px]">Not selected</span>
-                }
-              </div>
-
-              <!-- Accessories -->
-              <div class="flex justify-between items-center text-stone-300 pt-1 border-t border-stone-800/80">
-                <span>Accessories Total</span>
-                @if (project()?.scopes?.accessories && (accessoryScope()?.total || 0) > 0) {
-                  <span class="text-stone-300 font-medium">{{ formatCurrency(accessoryScope()?.total || 0) }}</span>
-                } @else {
-                  <span class="text-stone-500 italic text-[11px]">Not selected</span>
-                }
-              </div>
-              @if (project()?.scopes?.accessories && (accessoryScope()?.total || 0) > 0) {
-                <p class="text-[10px] text-amber-500/80 italic pl-2 leading-none">Flows into Modular extras</p>
-              }
-
-              <!-- GST -->
-              <div class="flex justify-between items-center text-stone-400 pt-2 border-t border-stone-800">
-                <span>GST ({{ woodworkScope()?.gstPercent ?? 18 }}% on Modular)</span>
-                <span class="text-stone-200">{{ formatCurrency((project()?.scopes?.woodwork ?? true) ? (woodworkScope()?.gstDiscounted || 0) : 0) }}</span>
-              </div>
-
-              <!-- Grand Total -->
-              <div class="flex justify-between items-center text-sm font-bold text-white pt-3 border-t border-stone-700">
-                <span>Grand Total</span>
-                <span class="text-amber-400 text-lg font-extrabold">{{ formatCurrency(combinedTotals().combinedGrandTotal) }}</span>
-              </div>
-
-              <!-- You Save Banner -->
-              <div class="mt-3 p-2.5 rounded-xl bg-emerald-950/70 border border-emerald-600/30 text-emerald-300 text-xs text-center font-bold">
-                🎉 Client Saves {{ formatCurrency(combinedTotals().savingsAmount) }}
-              </div>
-            </div>
-
-            <!-- Client Info Card -->
-            <div class="mt-5 p-3.5 rounded-xl bg-stone-900 border border-stone-800 text-xs">
-              <div class="flex items-center justify-between mb-1.5">
-                <span class="text-[10px] uppercase font-bold text-stone-400">Client Details</span>
-                <button (click)="openClientPanel()" class="text-amber-400 hover:text-amber-300 font-semibold underline text-[11px]">Edit</button>
-              </div>
-              @if (project()?.client?.name) {
-                <p class="font-bold text-white text-sm truncate">{{ project()!.client!.name }}</p>
-                @if (project()?.client?.phone) {
-                  <p class="text-stone-400 text-[11px] mt-0.5">📞 {{ project()!.client!.phone }}</p>
-                }
-                @if (project()?.client?.address) {
-                  <p class="text-stone-400 text-[11px] mt-0.5 truncate">📍 {{ project()!.client!.address }}</p>
-                }
-              } @else {
-                <p class="text-stone-500 italic">No client details assigned</p>
-              }
-            </div>
-
-          </div>
-
-          <!-- Bottom CTA -->
-          <div class="p-5 border-t border-stone-800 bg-[#141210]">
-            <button
-              class="w-full py-3 rounded-xl text-sm font-bold text-white shadow-lg btn-gold flex items-center justify-center gap-2 transition-transform active:scale-95"
-              (click)="summaryDrawerOpen.set(false); goToPreview()">
-              <span>Generate Client Proposal →</span>
-            </button>
-          </div>
-        </aside>
-      }
 
       <!-- Client Details Slide-over Drawer -->
       @if (uiState.clientPanelOpen()) {
@@ -1355,38 +1466,58 @@ import {
       <!-- Add False Ceiling Room Modal -->
       @if (isAddCeilingModalOpen()) {
         <div class="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4" (click)="closeAddCeilingModal()">
-          <div class="bg-white rounded-2xl max-w-lg w-full max-h-[85vh] overflow-y-auto p-6 shadow-2xl border border-stone-200" (click)="$event.stopPropagation()">
+          <div class="bg-white rounded-2xl max-w-xl w-full max-h-[85vh] overflow-y-auto p-6 shadow-2xl border border-stone-200" (click)="$event.stopPropagation()">
             <div class="flex items-center justify-between pb-3 border-b border-stone-100 mb-4">
-              <h3 class="text-base font-bold text-stone-900">Add Ceiling Room</h3>
+              <div>
+                <h3 class="text-base font-bold text-stone-900">Add Ceiling Room</h3>
+                <p class="text-[11px] text-stone-500 mt-0.5">Select one or more rooms to include in Room-wise Ceiling Dimensions.</p>
+              </div>
               <button (click)="closeAddCeilingModal()" class="text-stone-400 hover:text-stone-700">
                 <app-icon name="X" [size]="16" />
               </button>
             </div>
 
             <div class="mb-4">
-              <label class="block text-xs font-semibold uppercase tracking-wider text-stone-500 mb-2">Quick Pick Room</label>
-              <div class="flex flex-wrap gap-1.5">
-                @for (sugg of quickRoomSuggestions; track sugg) {
-                  <button (click)="confirmAddCeilingRoom(sugg)"
-                          class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-stone-100 hover:bg-amber-100 hover:text-amber-950 text-stone-700 transition-colors">
-                    + {{ sugg }}
-                  </button>
+              <div class="flex items-center justify-between mb-2">
+                <label class="block text-xs font-semibold uppercase tracking-wider text-stone-500">
+                  Select Rooms ({{ selectedCeilingRoomNames().length }} selected)
+                </label>
+                <div class="flex items-center gap-2 text-[11px] font-semibold">
+                  <button type="button" (click)="selectAllCeilingRooms()" class="text-amber-900 hover:underline">Select All</button>
+                  <span class="text-stone-300">|</span>
+                  <button type="button" (click)="clearCeilingRoomSelection()" class="text-stone-500 hover:text-stone-800 hover:underline">Clear</button>
+                </div>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                @for (opt of ceilingRoomOptions; track opt) {
+                  <label [class]="'flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer transition-colors select-none ' +
+                    (isCeilingRoomSelected(opt)
+                      ? 'bg-amber-50 border-amber-400 text-amber-950'
+                      : 'bg-stone-50 border-stone-200 text-stone-700 hover:bg-stone-100')">
+                    <input type="checkbox"
+                           [checked]="isCeilingRoomSelected(opt)"
+                           (change)="toggleCeilingRoomOption(opt)"
+                           class="rounded text-amber-900 focus:ring-amber-800 cursor-pointer shrink-0" />
+                    <span class="truncate">{{ opt }}</span>
+                  </label>
                 }
               </div>
             </div>
 
             <div class="mb-5">
               <label class="block text-xs font-semibold uppercase tracking-wider text-stone-500 mb-1">Or Enter Custom Name</label>
-              <input type="text" [(ngModel)]="newCeilingRoomNameInput" (keydown.enter)="confirmAddCeilingRoom()"
-                     placeholder="e.g. Master Bedroom"
+              <input type="text" [(ngModel)]="newCeilingRoomNameInput" (keydown.enter)="confirmAddCeilingRooms()"
+                     placeholder="e.g. Home Theatre, Study Room"
                      class="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-stone-400" />
             </div>
 
             <div class="flex justify-end gap-2">
               <button (click)="closeAddCeilingModal()" class="px-4 py-2 rounded-xl text-xs font-semibold border border-stone-200 text-stone-600 hover:bg-stone-50">Cancel</button>
-              <button (click)="confirmAddCeilingRoom()" [disabled]="!newCeilingRoomNameInput.trim()"
-                      class="px-4 py-2 rounded-xl text-xs font-semibold text-white btn-gold disabled:opacity-40">
-                Add Ceiling Room
+              <button (click)="confirmAddCeilingRooms()"
+                      [disabled]="selectedCeilingRoomNames().length === 0 && !newCeilingRoomNameInput.trim() && (falseCeilingScope()?.rooms?.length || 0) === 0"
+                      class="px-4 py-2 rounded-xl text-xs font-semibold text-white btn-gold disabled:opacity-40 flex items-center gap-1.5">
+                <app-icon name="Plus" [size]="13" />
+                <span>Add Room</span>
               </button>
             </div>
           </div>
@@ -1423,12 +1554,12 @@ import {
         </div>
       }
 
-      <!-- Add Custom Accessory Modal -->
+      <!-- Add Custom Catalog Item Modal (Accessories / Appliances / Others) -->
       @if (isAddCustomAccessoryModalOpen()) {
         <div class="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4" (click)="closeAddAccessoryModal()">
           <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-stone-200" (click)="$event.stopPropagation()">
             <div class="flex items-center justify-between pb-3 border-b border-stone-100 mb-4">
-              <h3 class="text-base font-bold text-stone-900">Add Hardware / Accessory</h3>
+              <h3 class="text-base font-bold text-stone-900">{{ addCatalogModalMeta().modalTitle }}</h3>
               <button (click)="closeAddAccessoryModal()" class="text-stone-400 hover:text-stone-700">
                 <app-icon name="X" [size]="16" />
               </button>
@@ -1438,14 +1569,14 @@ import {
               <div>
                 <label class="block text-xs font-semibold uppercase tracking-wider text-stone-500 mb-1">Item Name</label>
                 <input type="text" [(ngModel)]="newAccessoryName"
-                       placeholder="e.g. Magic Corner, Wine Glass Rack"
+                       [placeholder]="addCatalogModalMeta().namePlaceholder"
                        class="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-stone-400" />
               </div>
 
               <div>
                 <label class="block text-xs font-semibold uppercase tracking-wider text-stone-500 mb-1">Description / Spec</label>
                 <input type="text" [(ngModel)]="newAccessoryDesc"
-                       placeholder="e.g. SS304 Soft-close mechanism"
+                       [placeholder]="addCatalogModalMeta().descPlaceholder"
                        class="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-stone-400" />
               </div>
 
@@ -1467,7 +1598,7 @@ import {
               <button (click)="closeAddAccessoryModal()" class="px-4 py-2 rounded-xl text-xs font-semibold border border-stone-200 text-stone-600 hover:bg-stone-50">Cancel</button>
               <button (click)="confirmAddCustomAccessory()" [disabled]="!newAccessoryName.trim()"
                       class="px-4 py-2 rounded-xl text-xs font-semibold text-white btn-gold disabled:opacity-40">
-                Add to Accessories
+                {{ addCatalogModalMeta().submitLabel }}
               </button>
             </div>
           </div>
@@ -1490,16 +1621,91 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
 
   readonly rateCardFinishes = RATE_CARD;
   readonly unitPresets = UNIT_GROUP_PRESETS;
+  readonly unitPresetGroups = QUICK_UNIT_CATEGORIES.map(category => ({
+    category,
+    presets: UNIT_GROUP_PRESETS.filter(p => p.category === category),
+  }));
+  readonly discountOptions = [0, 5, 10, 15, 20, 25, 30];
+  readonly ceilingDiscountOptions = [0, 1, 2, 3, 4, 5];
   readonly qualityTiers = computed(() => [
     ...QUALITY_TIERS,
     ...(this.settingsService.settings().customQualityTiers ?? []),
   ]);
   readonly productSuggestions = WOODWORK_PRODUCT_SUGGESTIONS;
+  readonly modularProductOptions = MODULAR_PRODUCT_OPTIONS;
+  readonly manualWorksProductOptions = MANUAL_WORKS_PRODUCT_OPTIONS;
+  readonly productDropdownOptions = computed(() =>
+    this.isManualWorkTab() ? this.manualWorksProductOptions : this.modularProductOptions
+  );
 
   projectId = signal<string>('');
-  activeScope = signal<'MODULAR' | 'FALSE_CEILING' | 'ACCESSORIES' | 'SUMMARY'>('FALSE_CEILING');
+  activeScope = signal<BuilderScopeTab>('FALSE_CEILING');
   selectedWoodworkRoomId = signal<string | null>(null);
-  summaryDrawerOpen = signal<boolean>(false);
+  selectedManualWorkRoomId = signal<string | null>(null);
+
+  readonly catalogConfigs: Record<'ACCESSORIES' | 'APPLIANCES' | 'OTHERS', {
+    scopeProp: 'accessoryScope' | 'appliancesScope' | 'othersScope';
+    enabledFlag: 'accessories' | 'appliances' | 'others';
+    scopeTag: string;
+    autoFlowsText?: string;
+    title: string;
+    subtitle: string;
+    totalLabel: string;
+    modalTitle: string;
+    namePlaceholder: string;
+    descPlaceholder: string;
+    defaultDesc: string;
+    submitLabel: string;
+    listKey: 'accessories' | 'appliances' | 'others';
+    icon: string;
+  }> = {
+    ACCESSORIES: {
+      scopeProp: 'accessoryScope',
+      enabledFlag: 'accessories',
+      scopeTag: 'Scope 4 of 6',
+      title: 'Accessories',
+      subtitle: 'Select pullouts, tandems, cutlery trays, and appliance shutters. Set quantity above 0 to include in your quotation.',
+      totalLabel: 'Accessories Total',
+      modalTitle: 'Add Hardware / Accessory',
+      namePlaceholder: 'e.g. Magic Corner, Wine Glass Rack',
+      descPlaceholder: 'e.g. SS304 Soft-close mechanism',
+      defaultDesc: 'Custom hardware accessory',
+      submitLabel: 'Add to Accessories',
+      listKey: 'accessories',
+      icon: 'Package',
+    },
+    APPLIANCES: {
+      scopeProp: 'appliancesScope',
+      enabledFlag: 'appliances',
+      scopeTag: 'Scope 5 of 6',
+      title: 'Appliances',
+      subtitle: 'Select built-in hobs, chimneys, ovens, microwaves, and appliances. Set quantity above 0 to include in your quotation.',
+      totalLabel: 'Appliances Total',
+      modalTitle: 'Add Appliance Item',
+      namePlaceholder: 'e.g. Wine Cooler, Built-in Coffee Machine',
+      descPlaceholder: 'e.g. Bosch Series 8 Stainless Steel',
+      defaultDesc: 'Custom appliance',
+      submitLabel: 'Add to Appliances',
+      listKey: 'appliances',
+      icon: 'ChefHat',
+    },
+    OTHERS: {
+      scopeProp: 'othersScope',
+      enabledFlag: 'others',
+      scopeTag: 'Scope 6 of 6',
+      title: 'Other Works & Bought-out Items',
+      subtitle: 'Select countertops, sinks, glass partitions, or custom site items. Set quantity above 0 to include in your quotation.',
+      totalLabel: 'Others Total',
+      modalTitle: 'Add Other Item',
+      namePlaceholder: 'e.g. Curtain Motorization, Vanity Mirror',
+      descPlaceholder: 'e.g. Supply & installation',
+      defaultDesc: 'Custom miscellaneous item',
+      submitLabel: 'Add to Others',
+      listKey: 'others',
+      icon: 'Sparkles',
+    },
+  };
+  addCatalogModalScope = signal<'ACCESSORIES' | 'APPLIANCES' | 'OTHERS'>('ACCESSORIES');
 
   activeDrag = signal<{
     listKey: string;
@@ -1529,10 +1735,6 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
     if (this.recentMoveTimer) {
       clearTimeout(this.recentMoveTimer);
     }
-  }
-
-  toggleSummaryDrawer(): void {
-    this.summaryDrawerOpen.update(v => !v);
   }
 
   startRowPointerDrag(
@@ -1772,50 +1974,91 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
     this.flashMovedRow(listKey, toIndex);
   }
 
-  private applySectionReorder(listKey: string, fromIndex: number, toIndex: number): boolean {
-    if (listKey === 'unitGroups') {
-      const ww = this.woodworkScope();
-      const room = this.selectedWoodworkRoom();
-      if (!ww || !room) return false;
-      const reorderedGroups = this.moveArrayItem(room.groups, fromIndex, toIndex);
-      if (reorderedGroups === room.groups) return false;
-      const updatedRooms = ww.rooms.map(r => (r.id === room.id ? { ...r, groups: reorderedGroups } : r));
-      this.projectService.updateProject(this.projectId(), { woodworkScope: { ...ww, rooms: updatedRooms } });
-      return true;
-    }
+  getAddonReorderListKey(scopeKind: 'WOODWORK' | 'MANUAL_WORKS' | 'CEILING'): string {
+    if (scopeKind === 'CEILING') return 'ceilingAddons';
+    return scopeKind === 'MANUAL_WORKS' ? 'manualWorksAddons' : 'woodworkAddons';
+  }
 
-    if (listKey.startsWith('unit:')) {
-      const groupId = listKey.slice(5);
-      const ww = this.woodworkScope();
-      const room = this.selectedWoodworkRoom();
-      if (!ww || !room) return false;
+  private applyWorkSectionReorder(
+    tab: 'MODULAR' | 'MANUAL_WORKS',
+    kind: 'GROUPS' | 'ITEMS',
+    fromIndex: number,
+    toIndex: number,
+    groupId?: string
+  ): boolean {
+    const scope = this.getWorkScope(tab);
+    const room = this.getSelectedWorkRoom(tab);
+    if (!scope || !room) return false;
+
+    let updatedRooms: WoodworkRoom[];
+    if (kind === 'GROUPS') {
+      const reordered = this.moveArrayItem(room.groups, fromIndex, toIndex);
+      if (reordered === room.groups) return false;
+      updatedRooms = scope.rooms.map(r => (r.id === room.id ? { ...r, groups: reordered } : r));
+    } else {
       let changed = false;
-      const updatedRooms = ww.rooms.map(r =>
+      updatedRooms = scope.rooms.map(r =>
         r.id === room.id
           ? {
-              ...r,
-              groups: r.groups.map(g => {
-                if (g.id !== groupId) return g;
-                const nextItems = this.moveArrayItem(g.items, fromIndex, toIndex);
-                if (nextItems === g.items) return g;
-                changed = true;
-                return { ...g, items: nextItems };
-              }),
-            }
+            ...r,
+            groups: r.groups.map(g => {
+              if (g.id !== groupId) return g;
+              const nextItems = this.moveArrayItem(g.items, fromIndex, toIndex);
+              if (nextItems === g.items) return g;
+              changed = true;
+              return { ...g, items: nextItems };
+            }),
+          }
           : r
       );
       if (!changed) return false;
-      this.projectService.updateProject(this.projectId(), { woodworkScope: { ...ww, rooms: updatedRooms } });
-      return true;
     }
 
-    if (listKey === 'woodworkAddons') {
-      const ww = this.woodworkScope();
-      if (!ww) return false;
-      const existing = ww.extras.addonLines ?? this.pricingService.buildDefaultWoodworkAddonLines(ww.extras, this.currentAccessoryTotal());
+    const field = tab === 'MANUAL_WORKS' ? 'manualWorksScope' : 'woodworkScope';
+    this.projectService.updateProject(this.projectId(), { [field]: { ...scope, rooms: updatedRooms } });
+    return true;
+  }
+
+  private applyCatalogSectionReorder(
+    kind: 'ACCESSORIES' | 'APPLIANCES' | 'OTHERS',
+    fromIndex: number,
+    toIndex: number
+  ): boolean {
+    const scope = this.getCatalogScopeByKind(kind);
+    if (!scope) return false;
+    const reordered = this.moveArrayItem(scope.items, fromIndex, toIndex);
+    if (reordered === scope.items) return false;
+    const prop = this.catalogConfigs[kind].scopeProp;
+    this.projectService.updateProject(this.projectId(), { [prop]: { ...scope, items: reordered } });
+    return true;
+  }
+
+  private applySectionReorder(listKey: string, fromIndex: number, toIndex: number): boolean {
+    if (listKey === 'unitGroups' || listKey === 'manualUnitGroups') {
+      return this.applyWorkSectionReorder(listKey === 'manualUnitGroups' ? 'MANUAL_WORKS' : 'MODULAR', 'GROUPS', fromIndex, toIndex);
+    }
+
+    if (listKey.startsWith('unit:') || listKey.startsWith('manualUnit:')) {
+      const isManual = listKey.startsWith('manualUnit:');
+      const groupId = listKey.slice(isManual ? 11 : 5);
+      return this.applyWorkSectionReorder(isManual ? 'MANUAL_WORKS' : 'MODULAR', 'ITEMS', fromIndex, toIndex, groupId);
+    }
+
+    if (listKey === 'woodworkAddons' || listKey === 'manualWorksAddons') {
+      const tab = listKey === 'manualWorksAddons' ? 'MANUAL_WORKS' : 'MODULAR';
+      const scope = this.getWorkScope(tab);
+      if (!scope) return false;
+      const existing = scope.extras.addonLines ?? this.pricingService.buildDefaultWoodworkAddonLines(
+        scope.extras,
+        tab === 'MODULAR' ? this.currentAccessoryTotal() : 0,
+        tab === 'MODULAR'
+      );
       const reordered = this.moveArrayItem(existing, fromIndex, toIndex);
       if (reordered === existing) return false;
-      this.projectService.updateProject(this.projectId(), { woodworkScope: { ...ww, extras: { ...ww.extras, addonLines: reordered } } });
+      const field = tab === 'MANUAL_WORKS' ? 'manualWorksScope' : 'woodworkScope';
+      this.projectService.updateProject(this.projectId(), {
+        [field]: { ...scope, extras: { ...scope.extras, addonLines: reordered } },
+      });
       return true;
     }
 
@@ -1838,13 +2081,9 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
       return true;
     }
 
-    if (listKey === 'accessories') {
-      const acc = this.accessoryScope();
-      if (!acc) return false;
-      const reordered = this.moveArrayItem(acc.items, fromIndex, toIndex);
-      if (reordered === acc.items) return false;
-      this.projectService.updateProject(this.projectId(), { accessoryScope: { ...acc, items: reordered } });
-      return true;
+    if (listKey === 'accessories' || listKey === 'appliances' || listKey === 'others') {
+      const kind = listKey === 'appliances' ? 'APPLIANCES' : listKey === 'others' ? 'OTHERS' : 'ACCESSORIES';
+      return this.applyCatalogSectionReorder(kind, fromIndex, toIndex);
     }
 
     if (listKey === 'paymentMilestones') {
@@ -1895,8 +2134,10 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
     'Home Theatre',
   ];
 
+  readonly ceilingRoomOptions = FALSE_CEILING_ROOM_OPTIONS;
   isAddCeilingModalOpen = signal(false);
   newCeilingRoomNameInput = '';
+  selectedCeilingRoomNames = signal<string[]>([]);
 
   isAddCustomGroupModalOpen = signal(false);
   newGroupNameInput = 'Custom Unit';
@@ -1920,6 +2161,40 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
     return this.project()?.woodworkScope;
   });
 
+  manualWorksScope = computed((): WoodworkScope | undefined => {
+    return this.project()?.manualWorksScope;
+  });
+
+  isManualWorkTab = computed(() => this.activeScope() === 'MANUAL_WORKS');
+
+  activeWorkScope = computed((): WoodworkScope | undefined => {
+    return this.isManualWorkTab() ? this.manualWorksScope() : this.woodworkScope();
+  });
+
+  selectedWorkRoomId = computed(() => {
+    return this.isManualWorkTab() ? this.selectedManualWorkRoomId() : this.selectedWoodworkRoomId();
+  });
+
+  workScopeMeta = computed(() => {
+    return this.isManualWorkTab()
+      ? {
+          scopeTag: 'Scope 2 of 6',
+          scopeLabel: 'Manual Works',
+          extrasTitle: 'Manual Works Extras & Fixed Charges',
+          addonScopeKind: 'MANUAL_WORKS' as const,
+          groupReorderKey: 'manualUnitGroups',
+          itemReorderPrefix: 'manualUnit:',
+        }
+      : {
+          scopeTag: 'Scope 3 of 6',
+          scopeLabel: 'Modular Woodwork',
+          extrasTitle: 'Modular Woodwork Extras & Fixed Charges',
+          addonScopeKind: 'WOODWORK' as const,
+          groupReorderKey: 'unitGroups',
+          itemReorderPrefix: 'unit:',
+        };
+  });
+
   falseCeilingScope = computed((): FalseCeilingScope | undefined => {
     return this.project()?.falseCeilingScope;
   });
@@ -1928,8 +2203,52 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
     return this.project()?.accessoryScope;
   });
 
+  appliancesScope = computed((): AccessoryScope | undefined => {
+    return this.project()?.appliancesScope;
+  });
+
+  othersScope = computed((): AccessoryScope | undefined => {
+    return this.project()?.othersScope;
+  });
+
   selectedAccessoryCount = computed((): number => {
     return (this.accessoryScope()?.items || []).filter(i => (i.quantity || 0) > 0).length;
+  });
+
+  selectedAppliancesCount = computed((): number => {
+    return (this.appliancesScope()?.items || []).filter(i => (i.quantity || 0) > 0).length;
+  });
+
+  selectedOthersCount = computed((): number => {
+    return (this.othersScope()?.items || []).filter(i => (i.quantity || 0) > 0).length;
+  });
+
+  activeCatalogScopeKind = computed((): 'ACCESSORIES' | 'APPLIANCES' | 'OTHERS' | null => {
+    const s = this.activeScope();
+    return (s === 'ACCESSORIES' || s === 'APPLIANCES' || s === 'OTHERS') ? s : null;
+  });
+
+  activeCatalogMeta = computed(() => {
+    const kind = this.activeCatalogScopeKind();
+    return kind ? this.catalogConfigs[kind] : null;
+  });
+
+  addCatalogModalMeta = computed(() => this.catalogConfigs[this.addCatalogModalScope()]);
+
+  activeCatalogScope = computed((): AccessoryScope | undefined => {
+    const kind = this.activeCatalogScopeKind();
+    return kind ? this.getCatalogScopeByKind(kind) : undefined;
+  });
+
+  activeCatalogEnabled = computed((): boolean => {
+    const kind = this.activeCatalogScopeKind();
+    const scopes = this.project()?.scopes;
+    if (!kind || !scopes) return false;
+    return !!scopes[this.catalogConfigs[kind].enabledFlag];
+  });
+
+  activeCatalogSelectedCount = computed((): number => {
+    return (this.activeCatalogScope()?.items || []).filter(i => (i.quantity || 0) > 0).length;
   });
 
   paymentSchedule = computed((): PaymentMilestone[] => {
@@ -1937,9 +2256,7 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
   });
 
   selectedWoodworkRoom = computed((): WoodworkRoom | undefined => {
-    const ww = this.woodworkScope();
-    if (!ww || !ww.rooms.length) return undefined;
-    return ww.rooms.find(r => r.id === this.selectedWoodworkRoomId()) ?? ww.rooms[0];
+    return this.getSelectedWorkRoom(this.isManualWorkTab() ? 'MANUAL_WORKS' : 'MODULAR');
   });
 
   combinedTotals = computed(() => {
@@ -1947,9 +2264,13 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
     if (!p) {
       return {
         falseCeilingTotal: 0,
+        manualWorksStandardTotal: 0,
+        manualWorksDiscountedTotal: 0,
         woodworkStandardTotal: 0,
         woodworkDiscountedTotal: 0,
         accessoriesTotal: 0,
+        appliancesTotal: 0,
+        othersTotal: 0,
         combinedGrandTotal: 0,
         combinedStandardTotal: 0,
         savingsAmount: 0,
@@ -1971,15 +2292,80 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
         this.projectId.set(id);
         this.ensureProjectScopes();
         this.activeScope.set('FALSE_CEILING');
-        const ww = this.woodworkScope();
-        if (ww && ww.rooms.length) {
-          if (!this.selectedWoodworkRoomId() || !ww.rooms.some(r => r.id === this.selectedWoodworkRoomId())) {
-            this.selectedWoodworkRoomId.set(ww.rooms[0].id);
-          }
-        }
+        this.ensureValidSelectedWorkRoom('MODULAR');
+        this.ensureValidSelectedWorkRoom('MANUAL_WORKS');
         this.scrollCanvasToTop();
       }
     });
+  }
+
+  private getWorkScopeTab(): 'MODULAR' | 'MANUAL_WORKS' {
+    return this.activeScope() === 'MANUAL_WORKS' ? 'MANUAL_WORKS' : 'MODULAR';
+  }
+
+  private getWorkScope(tab: 'MODULAR' | 'MANUAL_WORKS'): WoodworkScope | undefined {
+    return tab === 'MANUAL_WORKS' ? this.manualWorksScope() : this.woodworkScope();
+  }
+
+  private getSelectedWorkRoom(tab: 'MODULAR' | 'MANUAL_WORKS'): WoodworkRoom | undefined {
+    const ws = this.getWorkScope(tab);
+    if (!ws || !ws.rooms.length) return undefined;
+    const id = tab === 'MANUAL_WORKS' ? this.selectedManualWorkRoomId() : this.selectedWoodworkRoomId();
+    return ws.rooms.find(r => r.id === id) ?? ws.rooms[0];
+  }
+
+  private setWorkRoomId(tab: 'MODULAR' | 'MANUAL_WORKS', id: string | null): void {
+    if (tab === 'MANUAL_WORKS') {
+      this.selectedManualWorkRoomId.set(id);
+    } else {
+      this.selectedWoodworkRoomId.set(id);
+    }
+  }
+
+  private ensureValidSelectedWorkRoom(tab: 'MODULAR' | 'MANUAL_WORKS'): void {
+    const ws = this.getWorkScope(tab);
+    const currentId = tab === 'MANUAL_WORKS' ? this.selectedManualWorkRoomId() : this.selectedWoodworkRoomId();
+    if (ws && ws.rooms.length) {
+      if (!currentId || !ws.rooms.some(r => r.id === currentId)) {
+        this.setWorkRoomId(tab, ws.rooms[0].id);
+      }
+    }
+  }
+
+  getDefaultWorkDiscount(tab: 'MODULAR' | 'MANUAL_WORKS' = this.getWorkScopeTab()): number {
+    return 25;
+  }
+
+  getGroupDiscount(group: WoodworkUnitGroup, tab: 'MODULAR' | 'MANUAL_WORKS' = this.getWorkScopeTab()): number {
+    return group.discountPercent ?? this.getDefaultWorkDiscount(tab);
+  }
+
+  private commitWorkScopeUpdate(tab: 'MODULAR' | 'MANUAL_WORKS', scope: WoodworkScope): void {
+    const recalculated = this.pricingService.calcWoodworkScope(scope, 0, {
+      includeAccessories: false,
+      defaultGroupDiscount: this.getDefaultWorkDiscount(tab),
+    });
+    const field = tab === 'MANUAL_WORKS' ? 'manualWorksScope' : 'woodworkScope';
+    this.projectService.updateProject(this.projectId(), { [field]: recalculated });
+  }
+
+  private getCatalogScopeByKind(kind: 'ACCESSORIES' | 'APPLIANCES' | 'OTHERS'): AccessoryScope | undefined {
+    if (kind === 'APPLIANCES') return this.appliancesScope();
+    if (kind === 'OTHERS') return this.othersScope();
+    return this.accessoryScope();
+  }
+
+  private buildUpdatedScopes(patch: Partial<NonNullable<Project['scopes']>>): NonNullable<Project['scopes']> {
+    const cur = this.project()?.scopes;
+    return {
+      falseCeiling: cur?.falseCeiling ?? false,
+      manualWorks: cur?.manualWorks ?? true,
+      woodwork: cur?.woodwork ?? true,
+      accessories: cur?.accessories ?? false,
+      appliances: cur?.appliances ?? false,
+      others: cur?.others ?? false,
+      ...patch,
+    };
   }
 
   getRoomIcon(name: string): string {
@@ -2005,14 +2391,17 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
     }
   }
 
-  setActiveScope(scope: 'MODULAR' | 'FALSE_CEILING' | 'ACCESSORIES' | 'SUMMARY'): void {
+  setActiveScope(scope: BuilderScopeTab): void {
     this.activeScope.set(scope);
+    if (scope === 'MODULAR' || scope === 'MANUAL_WORKS') {
+      this.ensureValidSelectedWorkRoom(scope);
+    }
     this.projectService.updateProject(this.projectId(), { activeScope: scope });
     this.scrollCanvasToTop();
   }
 
   selectWoodworkRoom(id: string): void {
-    this.selectedWoodworkRoomId.set(id);
+    this.setWorkRoomId(this.getWorkScopeTab(), id);
     this.scrollCanvasToTop();
   }
 
@@ -2029,25 +2418,21 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
     const rName = (name || this.newRoomNameInput).trim();
     if (!rName) return;
 
-    const ww = this.woodworkScope();
-    if (!ww) return;
+    const tab = this.getWorkScopeTab();
+    const ws = this.getWorkScope(tab);
+    if (!ws) return;
 
+    const idPrefix = tab === 'MANUAL_WORKS' ? 'mw-rm' : 'ww-rm';
     const newRoom: WoodworkRoom = {
-      id: `ww-rm-${Date.now()}`,
+      id: `${idPrefix}-${Date.now()}`,
       name: rName,
       groups: [],
       subtotalStandard: 0,
       subtotalDiscounted: 0,
     };
 
-    const updatedRooms = [...ww.rooms, newRoom];
-    const updatedWW = this.pricingService.calcWoodworkScope(
-      { ...ww, rooms: updatedRooms },
-      this.currentAccessoryTotal()
-    );
-
-    this.projectService.updateProject(this.projectId(), { woodworkScope: updatedWW });
-    this.selectWoodworkRoom(newRoom.id);
+    this.commitWorkScopeUpdate(tab, { ...ws, rooms: [...ws.rooms, newRoom] });
+    this.setWorkRoomId(tab, newRoom.id);
     this.closeAddRoomModal();
   }
 
@@ -2056,23 +2441,17 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
   }
 
   deleteSelectedWoodworkRoom(): void {
-    const current = this.selectedWoodworkRoom();
-    if (!current) return;
+    const tab = this.getWorkScopeTab();
+    const current = this.getSelectedWorkRoom(tab);
+    const ws = this.getWorkScope(tab);
+    if (!current || !ws) return;
 
-    const ww = this.woodworkScope();
-    if (!ww) return;
-
-    const updatedRooms = ww.rooms.filter(r => r.id !== current.id);
-    const updatedWW = this.pricingService.calcWoodworkScope(
-      { ...ww, rooms: updatedRooms },
-      this.currentAccessoryTotal()
-    );
-
-    this.projectService.updateProject(this.projectId(), { woodworkScope: updatedWW });
+    const updatedRooms = ws.rooms.filter(r => r.id !== current.id);
+    this.commitWorkScopeUpdate(tab, { ...ws, rooms: updatedRooms });
     if (updatedRooms.length) {
-      this.selectWoodworkRoom(updatedRooms[0].id);
+      this.setWorkRoomId(tab, updatedRooms[0].id);
     } else {
-      this.selectedWoodworkRoomId.set(null);
+      this.setWorkRoomId(tab, null);
       this.scrollCanvasToTop();
     }
   }
@@ -2123,8 +2502,10 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
   }
 
   applyUnitPreset(room: WoodworkRoom, preset: UnitGroupPreset): void {
-    const ww = this.woodworkScope();
+    const tab = this.getWorkScopeTab();
+    const ws = this.getWorkScope(tab);
     const projectTier = this.project()?.tier || 'Standard';
+    const defaultDiscount = this.getDefaultWorkDiscount(tab);
     const items: WoodworkLineItem[] = preset.defaultItems.map((di, idx) => {
       const matched = this.rateCardFinishes.find(rc => rc.product === di.product && rc.finish === di.finish)
         ?? this.rateCardFinishes.find(rc => rc.product === di.product);
@@ -2142,12 +2523,8 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
         ? (di.height || 1)
         : Math.max(0, (di.width * di.height) - di.deduction);
       const baseRate = tierResolved ? tierResolved.rate : di.baseRate;
-      const discountPct = this.defaultDiscountPercent();
-      const netRate = di.rateOverride ?? (
-        discountPct === 25 && !tierResolved
-          ? di.netRate
-          : Math.round((baseRate * (1 - discountPct / 100)) / 10) * 10
-      );
+      const netRate = this.calcDiscountedRate(baseRate, defaultDiscount);
+      const standardPrice = area * baseRate;
       return {
         id: `item-${Date.now()}-${idx}`,
         product: di.product,
@@ -2159,11 +2536,10 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
         area,
         baseRate,
         netRate,
-        standardPrice: area * baseRate,
-        discountedPrice: area * netRate,
+        standardPrice,
+        discountedPrice: this.calcDiscountedAmount(standardPrice, defaultDiscount),
         hinges: di.hinges,
         hingeBrand: isFrameAndShutterProduct(di.product) && di.hinges ? 'Hettich' : undefined,
-        rateOverride: di.rateOverride,
         remarks: di.remarks,
         unitType,
       };
@@ -2173,116 +2549,163 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
       id: `grp-${Date.now()}`,
       name: preset.name,
       items,
+      discountPercent: defaultDiscount,
       subtotalStandard: items.reduce((s, i) => s + i.standardPrice, 0),
       subtotalDiscounted: items.reduce((s, i) => s + i.discountedPrice, 0),
     };
 
-    if (!ww) return;
-    const updatedRooms = ww.rooms.map(r => r.id === room.id ? { ...r, groups: [...r.groups, newGroup] } : r);
-    const recalculated = this.pricingService.calcWoodworkScope({ ...ww, rooms: updatedRooms }, this.currentAccessoryTotal());
-    this.projectService.updateProject(this.projectId(), { woodworkScope: recalculated });
+    if (!ws) return;
+    const updatedRooms = ws.rooms.map(r => r.id === room.id ? { ...r, groups: [...r.groups, newGroup] } : r);
+    this.commitWorkScopeUpdate(tab, { ...ws, rooms: updatedRooms });
   }
 
-  addBlankUnitGroup(room: WoodworkRoom, name: string): void {
-    const ww = this.woodworkScope();
-    if (!ww) return;
+  private buildDefaultWorkLineItem(
+    tab: 'MODULAR' | 'MANUAL_WORKS',
+    discountPct: number,
+    width: number,
+    height: number,
+    id: string
+  ): WoodworkLineItem {
     const projectTier = this.project()?.tier || 'Standard';
-    const resolved = this.resolveQualityFinish('Base Unit', 'Laminate', projectTier);
-    const baseRate = resolved?.rate ?? 1880;
-    const discountPct = this.defaultDiscountPercent();
-    const netRate = Math.round((baseRate * (1 - discountPct / 100)) / 10) * 10;
-    const newGroup: WoodworkUnitGroup = {
-      id: `grp-${Date.now()}`,
-      name,
-      items: [
-        {
-          id: `item-${Date.now()}-0`,
-          product: 'Base Unit',
-          quality: projectTier,
-          finish: resolved?.finish ?? 'Laminate',
-          width: 6,
-          height: 2.5,
-          deduction: 0,
-          area: 15,
-          baseRate,
-          netRate,
-          standardPrice: 15 * baseRate,
-          discountedPrice: 15 * netRate,
-          hinges: true,
-          unitType: 'sft',
-        }
-      ],
-      subtotalStandard: 15 * baseRate,
-      subtotalDiscounted: 15 * netRate,
-    };
-    const updatedRooms = ww.rooms.map(r => r.id === room.id ? { ...r, groups: [...r.groups, newGroup] } : r);
-    const recalculated = this.pricingService.calcWoodworkScope({ ...ww, rooms: updatedRooms }, this.currentAccessoryTotal());
-    this.projectService.updateProject(this.projectId(), { woodworkScope: recalculated });
-  }
-
-  addLineItemToGroup(group: WoodworkUnitGroup): void {
-    const ww = this.woodworkScope();
-    const room = this.selectedWoodworkRoom();
-    if (!ww || !room) return;
-    const projectTier = this.project()?.tier || 'Standard';
-    const resolved = this.resolveQualityFinish('Base Unit', 'Laminate', projectTier);
-    const discountPct = this.defaultDiscountPercent();
-    const baseRate = resolved?.rate ?? 1880;
-    const netRate = Math.round((baseRate * (1 - discountPct / 100)) / 10) * 10;
-    const area = 10;
-    const newItem: WoodworkLineItem = {
-      id: `item-${Date.now()}`,
-      product: 'Base Unit',
+    const defaultProduct = tab === 'MANUAL_WORKS' ? 'Paneling' : 'Base Unit';
+    const resolved = this.resolveQualityFinish(defaultProduct, 'Laminate', projectTier);
+    const baseRate = resolved?.rate ?? (tab === 'MANUAL_WORKS' ? 980 : 1880);
+    const area = Math.round(width * height * 100) / 100;
+    const standardPrice = area * baseRate;
+    return {
+      id,
+      product: defaultProduct,
       quality: projectTier,
       finish: resolved?.finish ?? 'Laminate',
-      width: 4,
-      height: 2.5,
+      width,
+      height,
       deduction: 0,
       area,
       baseRate,
-      netRate,
-      standardPrice: area * baseRate,
-      discountedPrice: area * netRate,
-      hinges: true,
-      unitType: 'sft',
+      netRate: this.calcDiscountedRate(baseRate, discountPct),
+      standardPrice,
+      discountedPrice: this.calcDiscountedAmount(standardPrice, discountPct),
+      hinges: resolved?.hinges ?? (tab !== 'MANUAL_WORKS'),
+      unitType: resolved?.unit ?? 'sft',
     };
-    const updatedRooms = ww.rooms.map(r =>
+  }
+
+  addBlankUnitGroup(room: WoodworkRoom, name: string): void {
+    const tab = this.getWorkScopeTab();
+    const ws = this.getWorkScope(tab);
+    if (!ws) return;
+    const defaultDiscount = this.getDefaultWorkDiscount(tab);
+    const newItem = this.buildDefaultWorkLineItem(tab, defaultDiscount, 6, 2.5, `item-${Date.now()}-0`);
+    const newGroup: WoodworkUnitGroup = {
+      id: `grp-${Date.now()}`,
+      name,
+      discountPercent: defaultDiscount,
+      items: [newItem],
+      subtotalStandard: newItem.standardPrice,
+      subtotalDiscounted: newItem.discountedPrice,
+    };
+    const updatedRooms = ws.rooms.map(r => r.id === room.id ? { ...r, groups: [...r.groups, newGroup] } : r);
+    this.commitWorkScopeUpdate(tab, { ...ws, rooms: updatedRooms });
+  }
+
+  addLineItemToGroup(group: WoodworkUnitGroup): void {
+    const tab = this.getWorkScopeTab();
+    const ws = this.getWorkScope(tab);
+    const room = this.getSelectedWorkRoom(tab);
+    if (!ws || !room) return;
+    const discountPct = this.getGroupDiscount(group, tab);
+    const newItem = this.buildDefaultWorkLineItem(tab, discountPct, 4, 2.5, `item-${Date.now()}`);
+    const updatedRooms = ws.rooms.map(r =>
       r.id === room.id
         ? { ...r, groups: r.groups.map(g => g.id === group.id ? { ...g, items: [...g.items, newItem] } : g) }
         : r
     );
-    const recalculated = this.pricingService.calcWoodworkScope({ ...ww, rooms: updatedRooms }, this.currentAccessoryTotal());
-    this.projectService.updateProject(this.projectId(), { woodworkScope: recalculated });
+    this.commitWorkScopeUpdate(tab, { ...ws, rooms: updatedRooms });
   }
 
   deleteLineItem(group: WoodworkUnitGroup, index: number): void {
-    const ww = this.woodworkScope();
-    const room = this.selectedWoodworkRoom();
-    if (!ww || !room) return;
-    const updatedRooms = ww.rooms.map(r =>
+    const tab = this.getWorkScopeTab();
+    const ws = this.getWorkScope(tab);
+    const room = this.getSelectedWorkRoom(tab);
+    if (!ws || !room) return;
+    const updatedRooms = ws.rooms.map(r =>
       r.id === room.id
         ? { ...r, groups: r.groups.map(g => g.id === group.id ? { ...g, items: g.items.filter((_, idx) => idx !== index) } : g) }
         : r
     );
-    const recalculated = this.pricingService.calcWoodworkScope({ ...ww, rooms: updatedRooms }, this.currentAccessoryTotal());
-    this.projectService.updateProject(this.projectId(), { woodworkScope: recalculated });
+    this.commitWorkScopeUpdate(tab, { ...ws, rooms: updatedRooms });
   }
 
   deleteUnitGroup(index: number): void {
-    const ww = this.woodworkScope();
-    const room = this.selectedWoodworkRoom();
-    if (!ww || !room) return;
-    const updatedRooms = ww.rooms.map(r =>
+    const tab = this.getWorkScopeTab();
+    const ws = this.getWorkScope(tab);
+    const room = this.getSelectedWorkRoom(tab);
+    if (!ws || !room) return;
+    const updatedRooms = ws.rooms.map(r =>
       r.id === room.id
         ? { ...r, groups: r.groups.filter((_, idx) => idx !== index) }
         : r
     );
-    const recalculated = this.pricingService.calcWoodworkScope({ ...ww, rooms: updatedRooms }, this.currentAccessoryTotal());
-    this.projectService.updateProject(this.projectId(), { woodworkScope: recalculated });
+    this.commitWorkScopeUpdate(tab, { ...ws, rooms: updatedRooms });
   }
 
-  defaultDiscountPercent(): number {
-    return this.settingsService.settings().defaultDiscountPercent ?? 25;
+  private calcDiscountedRate(baseRate: number, discountPct: number): number {
+    const safePct = Math.max(0, Math.min(100, Number(discountPct) || 0));
+    return safePct > 0
+      ? Math.round(baseRate * (1 - safePct / 100) * 100) / 100
+      : baseRate;
+  }
+
+  private calcDiscountedAmount(standardPrice: number, discountPct: number): number {
+    const safePct = Math.max(0, Math.min(100, Number(discountPct) || 0));
+    return safePct > 0
+      ? Math.round(standardPrice * (1 - safePct / 100) * 100) / 100
+      : standardPrice;
+  }
+
+  onUnitGroupDiscountChange(group: WoodworkUnitGroup, newDiscount: number): void {
+    const tab = this.getWorkScopeTab();
+    const ws = this.getWorkScope(tab);
+    const room = this.getSelectedWorkRoom(tab);
+    if (!ws || !room) return;
+    const discountPct = Math.max(0, Math.min(100, Number(newDiscount) || 0));
+    const updatedRooms = ws.rooms.map(r =>
+      r.id === room.id
+        ? {
+          ...r,
+          groups: r.groups.map(g => {
+            if (g.id !== group.id) return g;
+            return {
+              ...g,
+              discountPercent: discountPct,
+              items: g.items.map(it => {
+                const baseRate = it.baseRate || 0;
+                const standardPrice = it.area * baseRate;
+                return {
+                  ...it,
+                  rateOverride: undefined,
+                  netRate: this.calcDiscountedRate(baseRate, discountPct),
+                  standardPrice,
+                  discountedPrice: this.calcDiscountedAmount(standardPrice, discountPct),
+                };
+              }),
+            };
+          }),
+        }
+        : r
+    );
+    this.commitWorkScopeUpdate(tab, { ...ws, rooms: updatedRooms });
+  }
+
+  onFalseCeilingDiscountChange(newDiscount: number): void {
+    const fc = this.falseCeilingScope();
+    if (!fc) return;
+    const discountPercent = Math.max(0, Math.min(5, Number(newDiscount) || 0));
+    const recalculated = this.pricingService.calcCeilingScope({
+      ...fc,
+      discountPercent,
+    });
+    this.projectService.updateProject(this.projectId(), { falseCeilingScope: recalculated });
   }
 
   getItemQuality(item: WoodworkLineItem): ProjectTier {
@@ -2328,73 +2751,87 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
     return this.getFinishOptionsForItem(item).some(o => o.finish.toLowerCase() === target);
   }
 
+  private recalcWorkScopeForTier(
+    scope: WoodworkScope,
+    prevTier: ProjectTier,
+    newTier: ProjectTier,
+    tab: 'MODULAR' | 'MANUAL_WORKS'
+  ): WoodworkScope {
+    const prevProfileRate = DECOR_FINISH_TIERS.profileLights[prevTier] ?? DECOR_FINISH_TIERS.profileLights['Standard'];
+    const nextProfileRate = DECOR_FINISH_TIERS.profileLights[newTier] ?? DECOR_FINISH_TIERS.profileLights['Standard'];
+    const updatedRooms = scope.rooms.map(rm => ({
+      ...rm,
+      groups: rm.groups.map(grp => {
+        const discountPct = this.getGroupDiscount(grp, tab);
+        return {
+          ...grp,
+          items: grp.items.map(it => {
+            if (it.quality && it.quality !== prevTier) return it;
+            const hingeBrand = isFrameAndShutterProduct(it.product) ? getEffectiveHingeBrand(it) : 'Hettich';
+            const resolved = this.resolveQualityFinish(it.product, it.finish, newTier, hingeBrand);
+            if (!resolved) {
+              return { ...it, quality: newTier };
+            }
+            const netRate = this.calcDiscountedRate(resolved.rate, discountPct);
+            const standardPrice = it.area * resolved.rate;
+            return {
+              ...it,
+              quality: newTier,
+              finish: resolved.finish,
+              baseRate: resolved.rate,
+              netRate,
+              rateOverride: undefined,
+              standardPrice,
+              discountedPrice: this.calcDiscountedAmount(standardPrice, discountPct),
+            };
+          }),
+        };
+      }),
+    }));
+
+    const updatedAddonLines = (scope.extras?.addonLines || []).map(l => {
+      if (
+        (l.kind === 'ww_profile_lights' || l.kind === 'ww_indirect_profile_lights') &&
+        (l.rate === prevProfileRate || [350, 550, 650, 750].includes(l.rate))
+      ) {
+        return { ...l, rate: nextProfileRate };
+      }
+      return l;
+    });
+
+    return this.pricingService.calcWoodworkScope(
+      {
+        ...scope,
+        rooms: updatedRooms,
+        extras: {
+          ...scope.extras,
+          profileLightsRate: nextProfileRate,
+          indirectProfileLightsRate: nextProfileRate,
+          addonLines: updatedAddonLines,
+        },
+      },
+      0,
+      { includeAccessories: false, defaultGroupDiscount: this.getDefaultWorkDiscount(tab) }
+    );
+  }
+
   onProjectTierChange(newTier: ProjectTier): void {
     const proj = this.project();
     if (!proj) return;
     const prevTier = proj.tier || 'Standard';
     if (prevTier === newTier) return;
 
-    let updatedWoodwork = proj.woodworkScope;
-    if (updatedWoodwork) {
-      const prevProfileRate = DECOR_FINISH_TIERS.profileLights[prevTier] ?? DECOR_FINISH_TIERS.profileLights['Standard'];
-      const nextProfileRate = DECOR_FINISH_TIERS.profileLights[newTier] ?? DECOR_FINISH_TIERS.profileLights['Standard'];
-      const updatedRooms = updatedWoodwork.rooms.map(rm => ({
-        ...rm,
-        groups: rm.groups.map(grp => {
-          const discountPct = this.defaultDiscountPercent();
-          return {
-            ...grp,
-            items: grp.items.map(it => {
-              if (it.quality && it.quality !== prevTier) return it;
-              const hingeBrand = isFrameAndShutterProduct(it.product) ? getEffectiveHingeBrand(it) : 'Hettich';
-              const resolved = this.resolveQualityFinish(it.product, it.finish, newTier, hingeBrand);
-              if (!resolved) {
-                return { ...it, quality: newTier };
-              }
-              const netRate = Math.round((resolved.rate * (1 - discountPct / 100)) / 10) * 10;
-              return {
-                ...it,
-                quality: newTier,
-                finish: resolved.finish,
-                baseRate: resolved.rate,
-                netRate,
-                rateOverride: undefined,
-                standardPrice: it.area * resolved.rate,
-                discountedPrice: it.area * netRate,
-              };
-            }),
-          };
-        }),
-      }));
-
-      const updatedAddonLines = (updatedWoodwork.extras?.addonLines || []).map(l => {
-        if (
-          (l.kind === 'ww_profile_lights' || l.kind === 'ww_indirect_profile_lights') &&
-          (l.rate === prevProfileRate || [350, 550, 650, 750].includes(l.rate))
-        ) {
-          return { ...l, rate: nextProfileRate };
-        }
-        return l;
-      });
-
-      updatedWoodwork = this.pricingService.calcWoodworkScope(
-        {
-          ...updatedWoodwork,
-          rooms: updatedRooms,
-          extras: {
-            ...updatedWoodwork.extras,
-            profileLightsRate: nextProfileRate,
-            indirectProfileLightsRate: nextProfileRate,
-            addonLines: updatedAddonLines,
-          },
-        },
-        this.currentAccessoryTotal()
-      );
-    }
+    const updatedWoodwork = proj.woodworkScope
+      ? this.recalcWorkScopeForTier(proj.woodworkScope, prevTier, newTier, 'MODULAR')
+      : undefined;
+    const updatedManualWorks = proj.manualWorksScope
+      ? this.recalcWorkScopeForTier(proj.manualWorksScope, prevTier, newTier, 'MANUAL_WORKS')
+      : undefined;
 
     this.projectService.updateProject(proj.id, {
       tier: newTier,
       ...(updatedWoodwork ? { woodworkScope: updatedWoodwork } : {}),
+      ...(updatedManualWorks ? { manualWorksScope: updatedManualWorks } : {}),
     });
     if (proj.falseCeilingScope && (!proj.falseCeilingScope.quality || proj.falseCeilingScope.quality === prevTier)) {
       this.onCeilingQualityChange(newTier);
@@ -2451,6 +2888,16 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
     this.projectService.updateProject(this.projectId(), { falseCeilingScope: recalculated });
   }
 
+  isKnownProductOption(product: string): boolean {
+    return this.productDropdownOptions().includes(product);
+  }
+
+  onItemProductSelect(group: WoodworkUnitGroup, item: WoodworkLineItem, nextProduct: string): void {
+    item.product = nextProduct;
+    this.onItemProductChange(group, item);
+    this.onWoodworkChanged();
+  }
+
   onItemProductChange(group: WoodworkUnitGroup, item: WoodworkLineItem): void {
     const trimmed = (item.product || '').trim();
     const isKnownSuggestion = this.productSuggestions.some(s => s.toLowerCase() === trimmed.toLowerCase());
@@ -2463,20 +2910,20 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
     }
     const resolved = this.resolveQualityFinish(trimmed, item.finish, quality, hingeBrand);
     if (resolved) {
-      const discountPct = this.defaultDiscountPercent();
+      const discountPct = this.getGroupDiscount(group);
       item.finish = resolved.finish;
       item.baseRate = resolved.rate;
-      item.netRate = Math.round((resolved.rate * (1 - discountPct / 100)) / 10) * 10;
+      item.netRate = this.calcDiscountedRate(resolved.rate, discountPct);
       item.unitType = resolved.unit;
       item.hinges = resolved.hinges;
       item.rateOverride = undefined;
-      this.recalcLineItem(item);
+      this.recalcLineItem(item, discountPct);
       this.onWoodworkChanged();
     }
   }
 
   onItemQualityChange(group: WoodworkUnitGroup, item: WoodworkLineItem, newQuality: ProjectTier): void {
-    const discountPct = this.defaultDiscountPercent();
+    const discountPct = this.getGroupDiscount(group);
     item.quality = newQuality;
     const hingeBrand = isFrameAndShutterProduct(item.product) ? getEffectiveHingeBrand(item) : 'Hettich';
     const resolved = this.resolveQualityFinish(item.product, item.finish, newQuality, hingeBrand);
@@ -2484,15 +2931,15 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
       item.finish = resolved.finish;
       item.baseRate = resolved.rate;
       item.unitType = resolved.unit;
-      item.netRate = Math.round((resolved.rate * (1 - discountPct / 100)) / 10) * 10;
+      item.netRate = this.calcDiscountedRate(resolved.rate, discountPct);
       item.rateOverride = undefined;
-      this.recalcLineItem(item);
+      this.recalcLineItem(item, discountPct);
     }
     this.onWoodworkChanged();
   }
 
   onItemFinishChange(group: WoodworkUnitGroup, item: WoodworkLineItem, newFinish: string): void {
-    const discountPct = this.defaultDiscountPercent();
+    const discountPct = this.getGroupDiscount(group);
     const matched = this.getFinishOptionsForItem(item).find(o => o.finish === newFinish);
     if (!matched) {
       item.finish = newFinish;
@@ -2502,7 +2949,7 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
     item.quality = this.getItemQuality(item);
     item.finish = matched.finish;
     item.baseRate = matched.rate;
-    item.netRate = Math.round((matched.rate * (1 - discountPct / 100)) / 10) * 10;
+    item.netRate = this.calcDiscountedRate(matched.rate, discountPct);
     item.unitType = matched.unit;
     if (isFrameAndShutterProduct(item.product)) {
       if (item.hingeBrand === 'Salice') {
@@ -2514,12 +2961,12 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
       item.hinges = matched.hinges;
     }
     item.rateOverride = undefined;
-    this.recalcLineItem(item);
+    this.recalcLineItem(item, discountPct);
     this.onWoodworkChanged();
   }
 
   onItemHingeBrandChange(group: WoodworkUnitGroup, item: WoodworkLineItem, brand: HingeBrand): void {
-    const discountPct = this.defaultDiscountPercent();
+    const discountPct = this.getGroupDiscount(group);
     const prevBrand = getEffectiveHingeBrand(item);
     item.hingeBrand = brand;
     item.hinges = true;
@@ -2535,19 +2982,19 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
       item.baseRate = Math.max(0, (item.baseRate || 0) + delta);
     }
 
-    item.netRate = Math.round((item.baseRate * (1 - discountPct / 100)) / 10) * 10;
+    item.netRate = this.calcDiscountedRate(item.baseRate || 0, discountPct);
     item.rateOverride = undefined;
-    this.recalcLineItem(item);
+    this.recalcLineItem(item, discountPct);
     this.onWoodworkChanged();
   }
 
-  onLineItemDimensionChange(item: WoodworkLineItem): void {
-    this.recalcLineItem(item);
+  onLineItemDimensionChange(group: WoodworkUnitGroup, item: WoodworkLineItem): void {
+    this.recalcLineItem(item, this.getGroupDiscount(group));
     this.onWoodworkChanged();
   }
 
   onLineItemRateChange(group: WoodworkUnitGroup, item: WoodworkLineItem): void {
-    const discountPct = this.defaultDiscountPercent();
+    const discountPct = this.getGroupDiscount(group);
     if (isFrameAndShutterProduct(item.product)) {
       if (isSaliceRateEnding(item.baseRate)) {
         item.hingeBrand = 'Salice';
@@ -2556,9 +3003,9 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
         item.hingeBrand = 'Hettich';
       }
     }
-    item.netRate = Math.round((item.baseRate * (1 - discountPct / 100)) / 10) * 10;
+    item.netRate = this.calcDiscountedRate(item.baseRate || 0, discountPct);
     item.rateOverride = undefined;
-    this.recalcLineItem(item);
+    this.recalcLineItem(item, discountPct);
     this.onWoodworkChanged();
   }
 
@@ -2568,7 +3015,7 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
     this.onWoodworkChanged();
   }
 
-  recalcLineItem(item: WoodworkLineItem): void {
+  recalcLineItem(item: WoodworkLineItem, discountPct = 0): void {
     const w = item.width || 0;
     const h = item.height || 0;
     const ded = item.deduction || 0;
@@ -2576,52 +3023,50 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
       ? Math.max(0, h)
       : Math.max(0, (w * h) - ded);
     item.standardPrice = item.area * (item.baseRate || 0);
-    item.discountedPrice = item.area * (item.netRate || 0);
+    if (item.rateOverride !== undefined) {
+      item.discountedPrice = item.area * item.rateOverride;
+    } else {
+      item.netRate = this.calcDiscountedRate(item.baseRate || 0, discountPct);
+      item.discountedPrice = this.calcDiscountedAmount(item.standardPrice, discountPct);
+    }
   }
 
   private currentAccessoryTotal(): number {
     return this.project()?.scopes?.accessories ? (this.accessoryScope()?.total || 0) : 0;
   }
 
-  onWoodworkChanged(): void {
-    const ww = this.woodworkScope();
-    if (!ww) return;
-
-    const recalculated = this.pricingService.calcWoodworkScope(
-      ww,
-      this.currentAccessoryTotal()
-    );
-    this.projectService.updateProject(this.projectId(), { woodworkScope: recalculated });
+  onWoodworkChanged(tab: 'MODULAR' | 'MANUAL_WORKS' = this.getWorkScopeTab()): void {
+    const ws = this.getWorkScope(tab);
+    if (!ws) return;
+    this.commitWorkScopeUpdate(tab, ws);
   }
 
   applyStandardWoodworkExtras(): void {
-    const ww = this.woodworkScope();
-    if (!ww) return;
+    const tab = this.getWorkScopeTab();
+    const ws = this.getWorkScope(tab);
+    if (!ws) return;
 
-    const customLines = (ww.extras.addonLines || []).filter(l => l.kind === 'custom');
+    const customLines = (ws.extras.addonLines || []).filter(l => l.kind === 'custom');
     const standardLines = this.pricingService.buildDefaultWoodworkAddonLines(
       {
         ...MODULAR_EXTRAS_DEFAULTS,
         hettichHingesTotal: 0,
-        accessoriesTotal: this.currentAccessoryTotal(),
+        accessoriesTotal: 0,
       },
-      this.currentAccessoryTotal()
+      0,
+      false
     );
 
-    const updatedWW = this.pricingService.calcWoodworkScope(
-      {
-        ...ww,
-        extras: {
-          ...MODULAR_EXTRAS_DEFAULTS,
-          hettichHingesLocked: false,
-          hettichHingesTotal: 0,
-          accessoriesTotal: this.currentAccessoryTotal(),
-          addonLines: [...standardLines, ...customLines],
-        },
+    this.commitWorkScopeUpdate(tab, {
+      ...ws,
+      extras: {
+        ...MODULAR_EXTRAS_DEFAULTS,
+        hettichHingesLocked: false,
+        hettichHingesTotal: 0,
+        accessoriesTotal: 0,
+        addonLines: [...standardLines, ...customLines],
       },
-      this.currentAccessoryTotal()
-    );
-    this.projectService.updateProject(this.projectId(), { woodworkScope: updatedWW });
+    });
   }
 
   getProfileLightOptions(kind?: string): string[] {
@@ -2629,30 +3074,40 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
     return kind === 'ww_profile_lights' ? [...base, 'Neon Light'] : base;
   }
 
-  onAddonThicknessChange(scopeKind: 'WOODWORK' | 'CEILING', line: AddonLineItem, value: string): void {
+  onAddonThicknessChange(scopeKind: 'WOODWORK' | 'MANUAL_WORKS' | 'CEILING', line: AddonLineItem, value: string): void {
     line.thickness = value || undefined;
     this.onAddonLineChange(scopeKind, line);
   }
 
-  onAddonLabelBlur(scopeKind: 'WOODWORK' | 'CEILING'): void {
-    if (scopeKind === 'WOODWORK') this.onWoodworkChanged();
-    else this.onFalseCeilingChanged();
+  onAddonLabelBlur(scopeKind: 'WOODWORK' | 'MANUAL_WORKS' | 'CEILING'): void {
+    if (scopeKind === 'CEILING') this.onFalseCeilingChanged();
+    else this.onWoodworkChanged(scopeKind === 'MANUAL_WORKS' ? 'MANUAL_WORKS' : 'MODULAR');
   }
 
-  onAddonLineChange(scopeKind: 'WOODWORK' | 'CEILING', line: AddonLineItem): void {
-    if (scopeKind === 'WOODWORK') {
-      const ww = this.woodworkScope();
-      if (!ww) return;
-      if (line.kind === 'ww_hinges') {
-        ww.extras.hettichHingesLocked = false;
+  onAddonLineChange(scopeKind: 'WOODWORK' | 'MANUAL_WORKS' | 'CEILING', line: AddonLineItem, field: 'qty' | 'rate' = 'rate'): void {
+    if (scopeKind === 'CEILING') {
+      if (field === 'qty' && (line.kind === 'fc_electrical_material' || line.kind === 'fc_painting')) {
+        line.qtyOverridden = (Number(line.qty) || 0) !== this.getCeilingAutoAddonQty();
       }
-      this.onWoodworkChanged();
-    } else {
       this.onFalseCeilingChanged();
+      return;
     }
+    const tab = scopeKind === 'MANUAL_WORKS' ? 'MANUAL_WORKS' : 'MODULAR';
+    const ws = this.getWorkScope(tab);
+    if (!ws) return;
+    if (line.kind === 'ww_hinges') {
+      ws.extras.hettichHingesLocked = false;
+    }
+    this.onWoodworkChanged(tab);
   }
 
-  addAddonLine(scopeKind: 'WOODWORK' | 'CEILING'): void {
+  resetCeilingAddonQty(line: AddonLineItem): void {
+    line.qtyOverridden = false;
+    line.qty = this.getCeilingAutoAddonQty();
+    this.onFalseCeilingChanged();
+  }
+
+  addAddonLine(scopeKind: 'WOODWORK' | 'MANUAL_WORKS' | 'CEILING'): void {
     const newLine: AddonLineItem = {
       id: `addon-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       label: 'Custom Add-on',
@@ -2666,16 +3121,7 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
       kind: 'custom',
     };
 
-    if (scopeKind === 'WOODWORK') {
-      const ww = this.woodworkScope();
-      if (!ww) return;
-      const existing = ww.extras.addonLines ?? this.pricingService.buildDefaultWoodworkAddonLines(ww.extras, this.currentAccessoryTotal());
-      const recalculated = this.pricingService.calcWoodworkScope(
-        { ...ww, extras: { ...ww.extras, addonLines: [...existing, newLine] } },
-        this.currentAccessoryTotal()
-      );
-      this.projectService.updateProject(this.projectId(), { woodworkScope: recalculated });
-    } else {
+    if (scopeKind === 'CEILING') {
       const fc = this.falseCeilingScope();
       if (!fc) return;
       const existing = fc.addonLines ?? this.pricingService.buildDefaultCeilingAddonLines(fc);
@@ -2684,21 +3130,18 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
         addonLines: [...existing, newLine],
       });
       this.projectService.updateProject(this.projectId(), { falseCeilingScope: recalculated });
+      return;
     }
+
+    const tab = scopeKind === 'MANUAL_WORKS' ? 'MANUAL_WORKS' : 'MODULAR';
+    const ws = this.getWorkScope(tab);
+    if (!ws) return;
+    const existing = ws.extras.addonLines ?? this.pricingService.buildDefaultWoodworkAddonLines(ws.extras, 0, false);
+    this.commitWorkScopeUpdate(tab, { ...ws, extras: { ...ws.extras, addonLines: [...existing, newLine] } });
   }
 
-  deleteAddonLine(scopeKind: 'WOODWORK' | 'CEILING', index: number): void {
-    if (scopeKind === 'WOODWORK') {
-      const ww = this.woodworkScope();
-      if (!ww) return;
-      const existing = ww.extras.addonLines ?? this.pricingService.buildDefaultWoodworkAddonLines(ww.extras, this.currentAccessoryTotal());
-      const updated = existing.filter((_, idx) => idx !== index);
-      const recalculated = this.pricingService.calcWoodworkScope(
-        { ...ww, extras: { ...ww.extras, addonLines: updated } },
-        this.currentAccessoryTotal()
-      );
-      this.projectService.updateProject(this.projectId(), { woodworkScope: recalculated });
-    } else {
+  deleteAddonLine(scopeKind: 'WOODWORK' | 'MANUAL_WORKS' | 'CEILING', index: number): void {
+    if (scopeKind === 'CEILING') {
       const fc = this.falseCeilingScope();
       if (!fc) return;
       const existing = fc.addonLines ?? this.pricingService.buildDefaultCeilingAddonLines(fc);
@@ -2708,7 +3151,15 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
         addonLines: updated,
       });
       this.projectService.updateProject(this.projectId(), { falseCeilingScope: recalculated });
+      return;
     }
+
+    const tab = scopeKind === 'MANUAL_WORKS' ? 'MANUAL_WORKS' : 'MODULAR';
+    const ws = this.getWorkScope(tab);
+    if (!ws) return;
+    const existing = ws.extras.addonLines ?? this.pricingService.buildDefaultWoodworkAddonLines(ws.extras, 0, false);
+    const updated = existing.filter((_, idx) => idx !== index);
+    this.commitWorkScopeUpdate(tab, { ...ws, extras: { ...ws.extras, addonLines: updated } });
   }
 
   // ── False Ceiling Actions ──────────────────────────────────────────────────
@@ -2718,11 +3169,7 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
     if (!p) return;
     const nextState = !(p.scopes?.falseCeiling ?? false);
     this.projectService.updateProject(p.id, {
-      scopes: {
-        woodwork: p.scopes?.woodwork ?? true,
-        accessories: p.scopes?.accessories ?? false,
-        falseCeiling: nextState,
-      },
+      scopes: this.buildUpdatedScopes({ falseCeiling: nextState }),
     });
   }
 
@@ -2731,46 +3178,57 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
     if (!p) return;
     if (!p.scopes?.falseCeiling) {
       this.projectService.updateProject(p.id, {
-        scopes: {
-          woodwork: p.scopes?.woodwork ?? true,
-          accessories: p.scopes?.accessories ?? false,
-          falseCeiling: true,
-        },
+        scopes: this.buildUpdatedScopes({ falseCeiling: true }),
       });
     }
     this.openAddCeilingModal();
   }
 
-  applyStandardCeilingCharges(): void {
+  isDefaultCeilingPriceEnabled(): boolean {
+    const fc = this.falseCeilingScope();
+    if (!fc) return false;
+    return (fc.electricianCharges || 0) > 0 || (fc.floorProtection || 0) > 0 || (fc.transportation || 0) > 0;
+  }
+
+  toggleDefaultCeilingCharges(): void {
     const fc = this.falseCeilingScope();
     if (!fc) return;
-    const customLines = (fc.addonLines || []).filter(l => l.kind === 'custom');
-    const standardLines = this.pricingService.buildDefaultCeilingAddonLines({
-      ...fc,
-      electricianCharges: FALSE_CEILING_RATES.electricianCharges,
-      floorProtection: FALSE_CEILING_RATES.floorProtection,
-      transportation: FALSE_CEILING_RATES.transportation,
+    const enable = !this.isDefaultCeilingPriceEnabled();
+    const defaultRates: Partial<Record<'fc_electrician' | 'fc_floor_protection' | 'fc_transportation', number>> = {
+      fc_electrician: enable ? FALSE_CEILING_RATES.electricianCharges : 0,
+      fc_floor_protection: enable ? FALSE_CEILING_RATES.floorProtection : 0,
+      fc_transportation: enable ? FALSE_CEILING_RATES.transportation : 0,
+    };
+    const baseLines = fc.addonLines ?? this.pricingService.buildDefaultCeilingAddonLines(fc);
+    const updatedLines = baseLines.map(line => {
+      if (line.kind === 'fc_electrician' || line.kind === 'fc_floor_protection' || line.kind === 'fc_transportation') {
+        const rate = defaultRates[line.kind] ?? 0;
+        return { ...line, qty: 0, length: 0, width: 0, rft: 0, rate, total: rate };
+      }
+      return line;
     });
     const recalculated = this.pricingService.calcCeilingScope({
       ...fc,
-      electricianCharges: FALSE_CEILING_RATES.electricianCharges,
-      floorProtection: FALSE_CEILING_RATES.floorProtection,
-      transportation: FALSE_CEILING_RATES.transportation,
-      addonLines: [...standardLines, ...customLines],
+      electricianCharges: defaultRates.fc_electrician ?? 0,
+      floorProtection: defaultRates.fc_floor_protection ?? 0,
+      transportation: defaultRates.fc_transportation ?? 0,
+      addonLines: updatedLines,
     });
-    const p = this.project();
     this.projectService.updateProject(this.projectId(), {
       falseCeilingScope: recalculated,
-      scopes: {
-        woodwork: p?.scopes?.woodwork ?? true,
-        accessories: p?.scopes?.accessories ?? false,
-        falseCeiling: true,
-      },
+      ...(enable ? {
+        scopes: this.buildUpdatedScopes({ falseCeiling: true }),
+      } : {}),
     });
   }
 
   openAddCeilingModal(): void {
     this.newCeilingRoomNameInput = '';
+    const existingNames = new Set(
+      (this.falseCeilingScope()?.rooms ?? []).map(r => r.roomName.trim().toLowerCase())
+    );
+    const preselected = this.ceilingRoomOptions.filter(opt => existingNames.has(opt.toLowerCase()));
+    this.selectedCeilingRoomNames.set(preselected);
     this.isAddCeilingModalOpen.set(true);
   }
 
@@ -2778,39 +3236,92 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
     this.isAddCeilingModalOpen.set(false);
   }
 
-  confirmAddCeilingRoom(name?: string): void {
-    const rName = (name || this.newCeilingRoomNameInput).trim();
-    if (!rName) return;
+  isCeilingRoomSelected(name: string): boolean {
+    return this.selectedCeilingRoomNames().some(n => n.toLowerCase() === name.toLowerCase());
+  }
 
-    const fc = this.falseCeilingScope();
-    if (!fc) return;
+  toggleCeilingRoomOption(name: string): void {
+    this.selectedCeilingRoomNames.update(list =>
+      list.some(n => n.toLowerCase() === name.toLowerCase())
+        ? list.filter(n => n.toLowerCase() !== name.toLowerCase())
+        : [...list, name]
+    );
+  }
 
-    const newRoom: FalseCeilingRoom = {
-      id: `fc-${Date.now()}`,
-      roomName: rName,
-      length: 14,
-      width: 12,
-      grossArea: 168,
-      wastagePercent: 10,
-      billableSft: 180,
+  selectAllCeilingRooms(): void {
+    this.selectedCeilingRoomNames.set([...this.ceilingRoomOptions]);
+  }
+
+  clearCeilingRoomSelection(): void {
+    this.selectedCeilingRoomNames.set([]);
+  }
+
+  private createZeroCeilingRoom(roomName: string, rate: number, idSuffix: string | number): FalseCeilingRoom {
+    return {
+      id: `fc-${Date.now()}-${idSuffix}-${Math.random().toString(36).slice(2, 5)}`,
+      roomName,
+      length: 0,
+      width: 0,
+      grossArea: 0,
+      wastagePercent: FALSE_CEILING_RATES.wastagePercent,
+      billableSft: 0,
       rftLength: 0,
       rftWidth: 0,
       rft: 0,
+      totalRft: 0,
       manualAdjustmentSft: 0,
-      rate: fc.ratePerSft || 65,
-      total: 180 * (fc.ratePerSft || 65),
+      rate,
+      total: 0,
     };
+  }
 
-    const updatedRooms = [...fc.rooms, newRoom];
+  confirmAddCeilingRooms(): void {
+    const fc = this.falseCeilingScope();
+    if (!fc) return;
+
+    const defaultRate = fc.ratePerSft || 65;
+    const selectedSet = new Set(this.selectedCeilingRoomNames().map(n => n.toLowerCase()));
+    const standardOptionSet = new Set(this.ceilingRoomOptions.map(o => o.toLowerCase()));
+    const existingRoomsByLower = new Map<string, FalseCeilingRoom>();
+    const customRooms: FalseCeilingRoom[] = [];
+
+    for (const room of fc.rooms) {
+      const key = room.roomName.trim().toLowerCase();
+      if (standardOptionSet.has(key)) {
+        if (!existingRoomsByLower.has(key)) {
+          existingRoomsByLower.set(key, room);
+        }
+      } else {
+        customRooms.push(room);
+      }
+    }
+
+    const customInput = this.newCeilingRoomNameInput.trim();
+    if (customInput) {
+      const matchedStandard = this.ceilingRoomOptions.find(
+        opt => opt.toLowerCase() === customInput.toLowerCase()
+      );
+      if (matchedStandard) {
+        selectedSet.add(matchedStandard.toLowerCase());
+      } else if (!customRooms.some(r => r.roomName.trim().toLowerCase() === customInput.toLowerCase())) {
+        customRooms.push(this.createZeroCeilingRoom(customInput, defaultRate, 'custom'));
+      }
+    }
+
+    const orderedStandardRooms: FalseCeilingRoom[] = [];
+    this.ceilingRoomOptions.forEach((opt, idx) => {
+      const key = opt.toLowerCase();
+      if (selectedSet.has(key)) {
+        const existing = existingRoomsByLower.get(key);
+        orderedStandardRooms.push(existing ?? this.createZeroCeilingRoom(opt, defaultRate, idx));
+      }
+    });
+
+    const updatedRooms = [...orderedStandardRooms, ...customRooms];
     const recalculated = this.pricingService.calcCeilingScope({ ...fc, rooms: updatedRooms });
-    const p = this.project();
     this.projectService.updateProject(this.projectId(), {
       falseCeilingScope: recalculated,
-      scopes: {
-        woodwork: p?.scopes?.woodwork ?? true,
-        accessories: p?.scopes?.accessories ?? false,
-        falseCeiling: true,
-      },
+      scopes: this.buildUpdatedScopes({ falseCeiling: true }),
     });
     this.closeAddCeilingModal();
   }
@@ -2827,15 +3338,36 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
     this.projectService.updateProject(this.projectId(), { falseCeilingScope: recalculated });
   }
 
-  fillCeilingPerimeterRft(room: FalseCeilingRoom): void {
-    room.rftLength = room.length || 0;
-    room.rftWidth = room.width || 0;
-    room.rft = Math.round(2 * ((room.length || 0) + (room.width || 0)));
-    this.onCeilingDimensionChange(room);
+  getCeilingRoomTotalRft(room: FalseCeilingRoom): number {
+    return this.pricingService.calcCeilingRoomTotalRft(room);
+  }
+
+  getCeilingTotalBillableRft(): number {
+    const fc = this.falseCeilingScope();
+    if (!fc) return 0;
+    if (fc.totalBillableRft !== undefined) return fc.totalBillableRft;
+    return Math.round(
+      (fc.rooms || []).reduce((sum, r) => sum + this.getCeilingRoomTotalRft(r), 0) * 100
+    ) / 100;
+  }
+
+  getCeilingAutoAddonQty(): number {
+    const sft = this.falseCeilingScope()?.totalBillableSft || 0;
+    return Math.round((sft + this.getCeilingTotalBillableRft()) * 100) / 100;
   }
 
   onCeilingRftDimensionChange(room: FalseCeilingRoom): void {
-    room.rft = Math.round(2 * ((room.rftLength || 0) + (room.rftWidth || 0)) * 100) / 100;
+    const l = Math.max(0, Number(room.rftLength) || 0);
+    const w = Math.max(0, Number(room.rftWidth) || 0);
+    const iterations = Math.max(0, Number(room.rft) || 0);
+    room.totalRft = Math.round(l * w * iterations * 100) / 100;
+    room.manualAdjustmentSft = 0;
+    this.onCeilingDimensionChange(room);
+  }
+
+  onCeilingTotalRftChange(room: FalseCeilingRoom, value: number): void {
+    room.totalRft = Math.max(0, Number(value) || 0);
+    room.manualAdjustmentSft = 0;
     this.onCeilingDimensionChange(room);
   }
 
@@ -2843,8 +3375,9 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
     const gross = (room.length || 0) * (room.width || 0);
     room.grossArea = gross;
     room.billableSft = this.pricingService.calcCeilingBillableSft(room.length, room.width);
-    const effectiveSft = room.billableSft + (room.rft || 0) + (room.manualAdjustmentSft || 0);
-    room.total = effectiveSft * (room.rate || 65);
+    const totalRft = this.getCeilingRoomTotalRft(room);
+    room.totalRft = totalRft;
+    room.total = (room.billableSft + totalRft) * (room.rate || 65);
     this.onFalseCeilingChanged();
   }
 
@@ -2856,28 +3389,25 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
     this.projectService.updateProject(this.projectId(), { falseCeilingScope: recalculated });
   }
 
-  // ── Accessories Actions ────────────────────────────────────────────────────
+  // ── Shared Catalog Actions (Accessories / Appliances / Others) ─────────────
 
-  toggleAccessoriesScope(): void {
-    const p = this.project();
-    if (!p) return;
-    const nextState = !(p.scopes?.accessories ?? false);
-    const accTotal = nextState ? (this.accessoryScope()?.total || 0) : 0;
-    const updates: Partial<Project> = {
-      scopes: {
-        woodwork: p.scopes?.woodwork ?? true,
-        falseCeiling: p.scopes?.falseCeiling ?? false,
-        accessories: nextState,
-      },
-    };
-    const ww = this.woodworkScope();
-    if (ww) {
-      updates.woodworkScope = this.pricingService.calcWoodworkScope(ww, accTotal);
-    }
-    this.projectService.updateProject(p.id, updates);
+  private getCurrentCatalogKind(): 'ACCESSORIES' | 'APPLIANCES' | 'OTHERS' {
+    return this.activeCatalogScopeKind() ?? 'ACCESSORIES';
   }
 
-  openAddAccessoryModal(): void {
+  toggleActiveCatalogScope(): void {
+    const p = this.project();
+    if (!p) return;
+    const kind = this.getCurrentCatalogKind();
+    const cfg = this.catalogConfigs[kind];
+    const nextState = !(p.scopes?.[cfg.enabledFlag] ?? false);
+    this.projectService.updateProject(p.id, {
+      scopes: this.buildUpdatedScopes({ [cfg.enabledFlag]: nextState }),
+    });
+  }
+
+  openAddCatalogItemModal(): void {
+    this.addCatalogModalScope.set(this.getCurrentCatalogKind());
     this.newAccessoryName = '';
     this.newAccessoryDesc = '';
     this.newAccessoryRate = 2500;
@@ -2893,69 +3423,79 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
     const name = this.newAccessoryName.trim();
     if (!name) return;
 
-    const acc = this.accessoryScope();
-    if (!acc) return;
+    const kind = this.addCatalogModalScope();
+    const cfg = this.catalogConfigs[kind];
+    const scope = this.getCatalogScopeByKind(kind);
+    if (!scope) return;
 
+    const idPrefix = kind === 'APPLIANCES' ? 'app' : kind === 'OTHERS' ? 'oth' : 'acc';
     const newItem: AccessoryItem = {
-      id: `acc-${Date.now()}`,
+      id: `${idPrefix}-${Date.now()}`,
       name,
-      description: this.newAccessoryDesc.trim() || 'Custom hardware accessory',
+      description: this.newAccessoryDesc.trim() || cfg.defaultDesc,
       rate: this.newAccessoryRate || 1000,
       quantity: this.newAccessoryQty || 1,
       total: (this.newAccessoryRate || 1000) * (this.newAccessoryQty || 1),
     };
 
-    this.commitAccessoriesUpdate([...acc.items, newItem]);
+    this.commitCatalogScopeUpdate(kind, [...scope.items, newItem]);
     this.closeAddAccessoryModal();
   }
 
-  incrementAccessory(item: AccessoryItem): void {
+  incrementCatalogItem(item: AccessoryItem): void {
     item.quantity = (item.quantity || 0) + 1;
-    this.onAccessoryChanged();
+    this.onCatalogItemsChanged();
   }
 
-  decrementAccessory(item: AccessoryItem): void {
+  decrementCatalogItem(item: AccessoryItem): void {
     if ((item.quantity || 0) > 0) {
       item.quantity = (item.quantity || 0) - 1;
-      this.onAccessoryChanged();
+      this.onCatalogItemsChanged();
     }
   }
 
-  deleteAccessoryItem(index: number): void {
-    const acc = this.accessoryScope();
-    if (!acc) return;
-    this.commitAccessoriesUpdate(acc.items.filter((_, idx) => idx !== index));
+  deleteCatalogItem(index: number): void {
+    const kind = this.getCurrentCatalogKind();
+    const scope = this.getCatalogScopeByKind(kind);
+    if (!scope) return;
+    this.commitCatalogScopeUpdate(kind, scope.items.filter((_, idx) => idx !== index));
   }
 
-  clearAllAccessories(): void {
-    const acc = this.accessoryScope();
-    if (!acc) return;
-    this.commitAccessoriesUpdate(acc.items.map(i => ({ ...i, quantity: 0, total: 0 })));
+  clearAllCatalogItems(): void {
+    const kind = this.getCurrentCatalogKind();
+    const scope = this.getCatalogScopeByKind(kind);
+    if (!scope) return;
+    this.commitCatalogScopeUpdate(kind, scope.items.map(i => ({ ...i, quantity: 0, total: 0 })));
   }
 
-  onAccessoryChanged(): void {
-    const acc = this.accessoryScope();
-    if (!acc) return;
-    this.commitAccessoriesUpdate(acc.items);
+  onCatalogItemsChanged(): void {
+    const kind = this.getCurrentCatalogKind();
+    const scope = this.getCatalogScopeByKind(kind);
+    if (!scope) return;
+    this.commitCatalogScopeUpdate(kind, scope.items);
   }
 
-  private commitAccessoriesUpdate(items: AccessoryItem[]): void {
+  onCatalogDiscountChange(newDiscount: number): void {
+    const kind = this.activeCatalogScopeKind();
+    if (!kind) return;
+    const scope = this.getCatalogScopeByKind(kind);
+    if (!scope) return;
+    const cfg = this.catalogConfigs[kind];
+    const recalculated = this.pricingService.calcAccessoriesScope({ ...scope, discountPercent: +newDiscount });
+    this.projectService.updateProject(this.projectId(), { [cfg.scopeProp]: recalculated });
+  }
+
+  private commitCatalogScopeUpdate(
+    kind: 'ACCESSORIES' | 'APPLIANCES' | 'OTHERS',
+    items: AccessoryItem[]
+  ): void {
+    const cfg = this.catalogConfigs[kind];
     const recalculated = this.pricingService.calcAccessoriesScope({ items });
     const hasSelected = recalculated.items.some(i => (i.quantity || 0) > 0);
-    const p = this.project();
-    const updates: Partial<Project> = {
-      accessoryScope: recalculated,
-      scopes: {
-        woodwork: p?.scopes?.woodwork ?? true,
-        falseCeiling: p?.scopes?.falseCeiling ?? false,
-        accessories: hasSelected,
-      },
-    };
-    const ww = this.woodworkScope();
-    if (ww) {
-      updates.woodworkScope = this.pricingService.calcWoodworkScope(ww, hasSelected ? recalculated.total : 0);
-    }
-    this.projectService.updateProject(this.projectId(), updates);
+    this.projectService.updateProject(this.projectId(), {
+      [cfg.scopeProp]: recalculated,
+      scopes: this.buildUpdatedScopes({ [cfg.enabledFlag]: hasSelected }),
+    });
   }
 
   // ── Payment Schedule Actions ───────────────────────────────────────────────
@@ -3061,46 +3601,6 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
     this.uiState.closeClientPanel();
   }
 
-  loadDemoData(): void {
-    const demo = createDemoQuotation();
-    const accTotal = demo.scopes?.accessories ? (demo.accessoryScope?.total || 0) : 0;
-    const ww = demo.woodworkScope
-      ? {
-        ...demo.woodworkScope,
-        extras: {
-          ...demo.woodworkScope.extras,
-          indirectProfileLightsSeeded: true,
-          addonLines: this.pricingService.buildDefaultWoodworkAddonLines(demo.woodworkScope.extras, accTotal),
-        },
-      }
-      : undefined;
-    const fc = demo.falseCeilingScope
-      ? {
-        ...demo.falseCeilingScope,
-        extendedAddonsSeeded: true,
-        addonLines: this.pricingService.buildDefaultCeilingAddonLines(demo.falseCeilingScope),
-      }
-      : undefined;
-
-    this.projectService.updateProject(this.projectId(), {
-      name: demo.name,
-      client: demo.client,
-      quotationNumber: demo.quotationNumber,
-      scopes: { ...demo.scopes! },
-      falseCeilingScope: fc,
-      woodworkScope: ww,
-      accessoryScope: demo.accessoryScope,
-      paymentSchedule: demo.paymentSchedule,
-    });
-    const settingPct = this.defaultDiscountPercent();
-    if (settingPct !== 25) {
-      this.projectService.applyGlobalDiscountToAllProjects(settingPct);
-    }
-    if (ww?.rooms.length) {
-      this.selectWoodworkRoom(ww.rooms[0].id);
-    }
-  }
-
   goToPreview(): void {
     this.router.navigate(['/preview', this.projectId()]);
   }
@@ -3113,25 +3613,33 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
       p = demo;
     }
 
-    const settingPct = this.defaultDiscountPercent();
-    if (p.woodworkScope) {
-      const hasGroupOverrides = p.woodworkScope.rooms.some(rm => rm.groups.some(g => g.discountPercent !== undefined));
-      const scopeDiffers = (p.woodworkScope.discountPercent ?? 25) !== settingPct;
-      if (hasGroupOverrides || scopeDiffers) {
-        this.projectService.applyGlobalDiscountToAllProjects(settingPct);
-        p = this.project() ?? p;
-      }
-    }
-
     if (p.id === 'demo-la-italiya-01') {
-      if (!p.woodworkScope || !p.falseCeilingScope || !p.accessoryScope) {
+      if (
+        !p.woodworkScope ||
+        !p.manualWorksScope ||
+        !p.falseCeilingScope ||
+        !p.accessoryScope ||
+        !p.appliancesScope ||
+        !p.othersScope
+      ) {
         const demo = createDemoQuotation();
         this.projectService.updateProject(p.id, {
           woodworkScope: p.woodworkScope || demo.woodworkScope,
+          manualWorksScope: p.manualWorksScope || demo.manualWorksScope,
           falseCeilingScope: p.falseCeilingScope || demo.falseCeilingScope,
           accessoryScope: p.accessoryScope || demo.accessoryScope,
+          appliancesScope: p.appliancesScope || demo.appliancesScope,
+          othersScope: p.othersScope || demo.othersScope,
           paymentSchedule: p.paymentSchedule || demo.paymentSchedule,
-          scopes: p.scopes || { falseCeiling: true, woodwork: true, accessories: true },
+          scopes: {
+            falseCeiling: true,
+            manualWorks: true,
+            woodwork: true,
+            accessories: true,
+            appliances: false,
+            others: false,
+            ...p.scopes,
+          },
         });
         p = this.project() ?? p;
       }
@@ -3139,85 +3647,122 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
       return;
     }
 
-    if (!p.woodworkScope || !p.falseCeilingScope || !p.accessoryScope) {
-      const defaultExtras = createEmptyWoodworkExtras(p.tier);
+    if (
+      !p.woodworkScope ||
+      !p.manualWorksScope ||
+      !p.falseCeilingScope ||
+      !p.accessoryScope ||
+      !p.appliancesScope ||
+      !p.othersScope
+    ) {
+      const roomNames = (p.rooms || []).map(r => r.name);
       const emptyWoodwork = this.pricingService.calcWoodworkScope(
-        {
-          discountPercent: this.defaultDiscountPercent(),
-          rooms: (p.rooms || []).map((r, idx) => ({
-            id: `ww-rm-${idx}`,
-            name: r.name,
-            groups: [],
-            subtotalStandard: 0,
-            subtotalDiscounted: 0,
-          })),
-          extras: defaultExtras,
-        },
-        0
+        createEmptyWoodworkScope(roomNames, p.tier, 'ww-rm'),
+        0,
+        { includeAccessories: true }
+      );
+      const emptyManualWorks = this.pricingService.calcWoodworkScope(
+        createEmptyWoodworkScope(roomNames, p.tier, 'mw-rm'),
+        0,
+        { includeAccessories: false }
       );
       const emptyCeiling = this.pricingService.calcCeilingScope(createEmptyFalseCeilingScope([], p.tier));
       const emptyAccessories = createEmptyAccessoryScope();
+      const emptyAppliances = createEmptyAppliancesScope();
+      const emptyOthers = createEmptyOthersScope();
 
       this.projectService.updateProject(p.id, {
         woodworkScope: p.woodworkScope || emptyWoodwork,
+        manualWorksScope: p.manualWorksScope || emptyManualWorks,
         falseCeilingScope: p.falseCeilingScope || emptyCeiling,
         accessoryScope: p.accessoryScope || emptyAccessories,
+        appliancesScope: p.appliancesScope || emptyAppliances,
+        othersScope: p.othersScope || emptyOthers,
         paymentSchedule: p.paymentSchedule || STANDARD_PAYMENT_SCHEDULE.map(m => ({ ...m, amount: 0 })),
-        scopes: p.scopes || { falseCeiling: false, woodwork: true, accessories: false },
+        scopes: {
+          falseCeiling: p.scopes?.falseCeiling ?? false,
+          manualWorks: p.scopes?.manualWorks ?? true,
+          woodwork: p.scopes?.woodwork ?? true,
+          accessories: p.scopes?.accessories ?? false,
+          appliances: p.scopes?.appliances ?? false,
+          others: p.scopes?.others ?? false,
+        },
       });
       p = this.project() ?? p;
     }
     this.ensureAddonLines(p);
   }
 
-  private ensureAddonLines(project: Project): void {
-    const updates: Partial<Project> = {};
-    const ww = project.woodworkScope;
-    if (ww) {
-      if (!ww.extras?.addonLines) {
-        const accTotal = project.scopes?.accessories ? (project.accessoryScope?.total || 0) : 0;
-        updates.woodworkScope = {
-          ...ww,
-          extras: {
-            ...ww.extras,
-            indirectProfileLightsSeeded: true,
-            addonLines: this.pricingService.buildDefaultWoodworkAddonLines(ww.extras, accTotal),
-          },
+  private ensureWorkScopeAddonsSeeded(
+    ws: WoodworkScope,
+    accTotal: number,
+    includeAccessories: boolean
+  ): WoodworkScope | undefined {
+    if (!ws.extras?.addonLines) {
+      return {
+        ...ws,
+        extras: {
+          ...ws.extras,
+          indirectProfileLightsSeeded: true,
+          addonLines: this.pricingService.buildDefaultWoodworkAddonLines(ws.extras, accTotal, includeAccessories),
+        },
+      };
+    }
+    const existingMigrated = this.pricingService.migrateWoodworkAddonLines(ws.extras.addonLines);
+    if (!ws.extras.indirectProfileLightsSeeded || existingMigrated.changed) {
+      const existingLines = existingMigrated.lines.map(line =>
+        line.kind === 'ww_profile_lights' && line.label === 'Direct Profile Lights'
+          ? { ...line, label: 'Direct Profile Lighting' }
+          : line
+      );
+      if (!existingLines.some(l => l.kind === 'ww_indirect_profile_lights')) {
+        const indirectRate = ws.extras.indirectProfileLightsRate ?? 550;
+        const indirectRft = ws.extras.indirectProfileLightsRft || 0;
+        const indirectLine: AddonLineItem = {
+          id: 'ww-addon-indirect-profile-lights',
+          label: 'Indirect Profile Lighting',
+          qty: indirectRft,
+          length: 0,
+          rft: 0,
+          rate: indirectRate,
+          total: indirectRft * indirectRate,
+          requireMeasure: true,
+          kind: 'ww_indirect_profile_lights',
+          note: 'Qty × Rate',
         };
-      } else if (!ww.extras.indirectProfileLightsSeeded) {
-        const existingLines = ww.extras.addonLines.map(line =>
-          line.kind === 'ww_profile_lights' && line.label === 'Direct Profile Lights'
-            ? { ...line, label: 'Direct Profile Lighting' }
-            : line
-        );
-        if (!existingLines.some(l => l.kind === 'ww_indirect_profile_lights')) {
-          const indirectRate = ww.extras.indirectProfileLightsRate ?? 550;
-          const indirectRft = ww.extras.indirectProfileLightsRft || 0;
-          const indirectLine: AddonLineItem = {
-            id: 'ww-addon-indirect-profile-lights',
-            label: 'Indirect Profile Lighting',
-            qty: 0,
-            length: 0,
-            rft: indirectRft,
-            rate: indirectRate,
-            total: indirectRft * indirectRate,
-            requireMeasure: true,
-            kind: 'ww_indirect_profile_lights',
-            note: 'RFT / Length × Rate',
-          };
-          const directIdx = existingLines.findIndex(l => l.kind === 'ww_profile_lights');
-          const lowerIdx = existingLines.findIndex(l => l.kind === 'ww_lower_electrical');
-          const insertIdx = directIdx >= 0 ? directIdx + 1 : (lowerIdx >= 0 ? lowerIdx : existingLines.length);
-          existingLines.splice(insertIdx, 0, indirectLine);
-        }
-        updates.woodworkScope = {
-          ...ww,
+        const directIdx = existingLines.findIndex(l => l.kind === 'ww_profile_lights');
+        const lowerIdx = existingLines.findIndex(l => l.kind === 'ww_lower_electrical');
+        const insertIdx = directIdx >= 0 ? directIdx + 1 : (lowerIdx >= 0 ? lowerIdx : existingLines.length);
+        existingLines.splice(insertIdx, 0, indirectLine);
+      }
+      return this.pricingService.calcWoodworkScope(
+        {
+          ...ws,
           extras: {
-            ...ww.extras,
+            ...ws.extras,
             indirectProfileLightsSeeded: true,
             addonLines: existingLines,
           },
-        };
+        },
+        accTotal,
+        { includeAccessories }
+      );
+    }
+    return undefined;
+  }
+
+  private ensureAddonLines(project: Project): void {
+    const updates: Partial<Project> = {};
+    if (project.woodworkScope) {
+      const seededWW = this.ensureWorkScopeAddonsSeeded(project.woodworkScope, 0, false);
+      if (seededWW) {
+        updates.woodworkScope = seededWW;
+      }
+    }
+    if (project.manualWorksScope) {
+      const seededMW = this.ensureWorkScopeAddonsSeeded(project.manualWorksScope, 0, false);
+      if (seededMW) {
+        updates.manualWorksScope = seededMW;
       }
     }
     const fc = project.falseCeilingScope;
@@ -3228,52 +3773,40 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
           extendedAddonsSeeded: true,
           addonLines: this.pricingService.buildDefaultCeilingAddonLines(fc),
         };
-      } else if (!fc.extendedAddonsSeeded) {
-        const fcLines = [...fc.addonLines];
-        if (!fcLines.some(l => l.kind === 'fc_light_points')) {
-          const lightPtsLine: AddonLineItem = {
-            id: 'fc-addon-light-points',
-            label: 'Light Points',
-            qty: 0,
-            length: 0,
-            width: 0,
-            rft: 0,
-            rate: 0,
-            total: 0,
-            requireMeasure: false,
-            kind: 'fc_light_points',
-            note: 'Default amount or Qty / Length × Width / RFT × Rate',
-          };
-          const profIdx = fcLines.findIndex(l => l.kind === 'fc_profile_lights');
-          fcLines.splice(profIdx >= 0 ? profIdx + 1 : 0, 0, lightPtsLine);
-        }
-        const extraDefaults: Array<{ id: string; label: string; kind: 'fc_ac_copper_wiring' | 'fc_fire_sprinklers' | 'fc_smoke_alarms'; note: string }> = [
-          { id: 'fc-addon-ac-copper', label: 'AC Copper Wiring', kind: 'fc_ac_copper_wiring', note: 'Default amount or Qty / Length × Width / RFT × Rate' },
-          { id: 'fc-addon-fire-sprinklers', label: 'Fire Sprinklers', kind: 'fc_fire_sprinklers', note: 'Default amount or Qty / Length × Width / RFT × Rate' },
-          { id: 'fc-addon-smoke-alarms', label: 'Smoke Alarms', kind: 'fc_smoke_alarms', note: 'Default amount or Qty / Length × Width / RFT × Rate' },
-        ];
-        for (const extra of extraDefaults) {
-          if (!fcLines.some(l => l.kind === extra.kind)) {
-            fcLines.push({
-              id: extra.id,
-              label: extra.label,
-              qty: 0,
-              length: 0,
-              width: 0,
-              rft: 0,
-              rate: 0,
-              total: 0,
-              requireMeasure: false,
-              kind: extra.kind,
-              note: extra.note,
-            });
+      } else {
+        const { lines: migratedLines, changed: labelsChanged } = this.pricingService.migrateCeilingAddonLines(fc.addonLines);
+        if (!fc.extendedAddonsSeeded || labelsChanged) {
+          const fcLines = [...migratedLines];
+          if (!fc.extendedAddonsSeeded) {
+            const extraDefaults: Array<{ id: string; label: string; kind: 'fc_ac_copper_wiring' | 'fc_fire_sprinklers' | 'fc_smoke_alarms'; note: string }> = [
+              { id: 'fc-addon-ac-copper', label: 'AC Copper Wiring', kind: 'fc_ac_copper_wiring', note: 'Default amount or Qty × Rate' },
+              { id: 'fc-addon-fire-sprinklers', label: 'Fire Sprinklers', kind: 'fc_fire_sprinklers', note: 'Default amount or Qty × Rate' },
+              { id: 'fc-addon-smoke-alarms', label: 'Smoke Alarms', kind: 'fc_smoke_alarms', note: 'Default amount or Qty × Rate' },
+            ];
+            for (const extra of extraDefaults) {
+              if (!fcLines.some(l => l.kind === extra.kind)) {
+                fcLines.push({
+                  id: extra.id,
+                  label: extra.label,
+                  qty: 0,
+                  length: 0,
+                  width: 0,
+                  rft: 0,
+                  rate: 0,
+                  total: 0,
+                  requireMeasure: false,
+                  kind: extra.kind,
+                  note: extra.note,
+                });
+              }
+            }
           }
+          updates.falseCeilingScope = {
+            ...fc,
+            extendedAddonsSeeded: true,
+            addonLines: fcLines,
+          };
         }
-        updates.falseCeilingScope = {
-          ...fc,
-          extendedAddonsSeeded: true,
-          addonLines: fcLines,
-        };
       }
     }
     if (Object.keys(updates).length) {

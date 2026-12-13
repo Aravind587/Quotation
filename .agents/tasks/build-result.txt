@@ -1,42 +1,11 @@
-BUILD RESULT — Review Fixes (Iteration 2)
-==========================================
-Date: 2025-07-28
-Status: SUCCESS (zero errors)
+BUILD RESULT: SUCCESS
+Date: 2026-12-13 21:07:40
 
-Changes made to address review.json findings:
+Changes implemented:
+1. CHANGE 1 - Hinge brand selector: Added [disabled]="getItemQuality(item) === 'Luxury'" to both the <select> element and the Hettich <option>, so Luxury tier locks the selector to Salice only.
+2. CHANGE 2 - Default discount: getDefaultWorkDiscount now returns 25 for both MANUAL_WORKS and MODULAR (was 0 for MANUAL_WORKS).
+3. CHANGE 3 - Brand/model in catalog cards: Added @if (item.brand || item.model) block after name line showing 'brand � model' in amber-700 at 10px.
+4. CHANGE 4 - Catalog discount: Added discount <select> UI before the total block; added onCatalogDiscountChange() method that recalculates via pricingService.calcAccessoriesScope() and persists via projectService.updateProject(). The pricing service already correctly applies discountPercent to the total.
 
-1. [BLOCKING]  navbar-preview-right-button  — Added @else if (isPreview()) branch in
-   NavbarComponent right-side section. Preview route now shows "← Back to Builder"
-   and "Print / PDF" buttons instead of the "New Project" button.
-   File: src/app/components/navbar/navbar.component.ts
-
-2. [NON-BLOCKING] effect-load-ordering — Added clarifying comment in both ProjectService
-   and SettingsService constructors confirming effect() is registered after
-   _loadFromStorage() (which is synchronous), so the effect captures the already-loaded
-   state on first CD cycle.
-   Files: src/app/services/project.service.ts, src/app/services/settings.service.ts
-
-3. [NON-BLOCKING] selected-room-item-count — Changed selectedRoomItemCount computed in
-   BuilderPageComponent to count ALL selected items in a room (across all tiers), not
-   just items matching the currently selected tier.
-   File: src/app/pages/builder/builder-page.component.ts
-
-4. [NON-BLOCKING] gst-hardcoded-preview — Replaced hardcoded 9%/9% CGST/SGST values
-   with settings().gstPercent / 2 so the preview document reflects the user's configured
-   GST rate. Grand Total also updated to use settings().gstPercent / 100.
-   File: src/app/pages/preview/preview-page.component.ts
-
-5. [NON-BLOCKING] room-category-map-duplicated — Extracted ROOM_CATEGORY_MAP and
-   getRoomCategory() to src/app/shared/room-category-map.ts. Builder page now imports
-   from shared. Preview page had the constant defined but unused — removed the duplicate
-   definition.
-   Files: src/app/shared/room-category-map.ts (new),
-          src/app/pages/builder/builder-page.component.ts,
-          src/app/pages/preview/preview-page.component.ts
-
-Build output:
-  Initial total: 295.18 kB (79.67 kB transferred)
-  Lazy chunks: 4 page components + xlsx/jspdf/html2canvas
-  Output: D:\Projects\Quotation\dist\quotation-ng
-  Warnings: 1 nullish-coalescing lint + pre-existing canvg/jspdf CommonJS warnings
-  Errors: 0
+Production build output: d:\Projects\Quotation\dist\quotation-ng
+Build completed in ~14.6 seconds. No TypeScript errors.
