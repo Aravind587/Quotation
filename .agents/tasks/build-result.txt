@@ -1,11 +1,6 @@
-BUILD RESULT: SUCCESS
-Date: 2026-12-13 21:07:40
-
-Changes implemented:
-1. CHANGE 1 - Hinge brand selector: Added [disabled]="getItemQuality(item) === 'Luxury'" to both the <select> element and the Hettich <option>, so Luxury tier locks the selector to Salice only.
-2. CHANGE 2 - Default discount: getDefaultWorkDiscount now returns 25 for both MANUAL_WORKS and MODULAR (was 0 for MANUAL_WORKS).
-3. CHANGE 3 - Brand/model in catalog cards: Added @if (item.brand || item.model) block after name line showing 'brand · model' in amber-700 at 10px.
-4. CHANGE 4 - Catalog discount: Added discount <select> UI before the total block; added onCatalogDiscountChange() method that recalculates via pricingService.calcAccessoriesScope() and persists via projectService.updateProject(). The pricing service already correctly applies discountPercent to the total.
-
-Production build output: d:\Projects\Quotation\dist\quotation-ng
-Build completed in ~14.6 seconds. No TypeScript errors.
+BUILD SUCCESS
+Date: 2026-12-13 21:51:11
+Configuration: production
+Output: D:\Projects\Quotation\dist\quotation-ng
+Errors: 0
+Warnings: pre-existing CommonJS dependency warnings from canvg/jspdf (unrelated to this change)

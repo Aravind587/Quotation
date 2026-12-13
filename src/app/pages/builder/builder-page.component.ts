@@ -1076,6 +1076,11 @@ import {
                                  class="w-12 text-center text-xs font-bold border-x border-stone-200 py-1 focus:outline-none" />
                           <button (click)="incrementCatalogItem(item)" class="px-2.5 py-1 text-stone-600 hover:bg-stone-100 text-sm font-bold">+</button>
                         </div>
+                        <button (click)="openEditCatalogItemModal(item)"
+                                class="text-stone-300 hover:text-blue-500 p-1 transition-colors"
+                                title="Edit item">
+                          <app-icon name="Pencil" [size]="13" />
+                        </button>
                         <button (click)="deleteCatalogItem(idx)"
                                 class="text-stone-300 hover:text-red-600 p-1 transition-colors"
                                 title="Remove item from list">
@@ -1559,7 +1564,7 @@ import {
         <div class="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4" (click)="closeAddAccessoryModal()">
           <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-stone-200" (click)="$event.stopPropagation()">
             <div class="flex items-center justify-between pb-3 border-b border-stone-100 mb-4">
-              <h3 class="text-base font-bold text-stone-900">{{ addCatalogModalMeta().modalTitle }}</h3>
+              <h3 class="text-base font-bold text-stone-900">{{ editingCatalogItemId() ? 'Edit Item' : addCatalogModalMeta().modalTitle }}</h3>
               <button (click)="closeAddAccessoryModal()" class="text-stone-400 hover:text-stone-700">
                 <app-icon name="X" [size]="16" />
               </button>
@@ -1613,7 +1618,7 @@ import {
               <button (click)="closeAddAccessoryModal()" class="px-4 py-2 rounded-xl text-xs font-semibold border border-stone-200 text-stone-600 hover:bg-stone-50">Cancel</button>
               <button (click)="confirmAddCustomAccessory()" [disabled]="!newAccessoryName.trim()"
                       class="px-4 py-2 rounded-xl text-xs font-semibold text-white btn-gold disabled:opacity-40">
-                {{ addCatalogModalMeta().submitLabel }}
+                {{ editingCatalogItemId() ? 'Save Changes' : addCatalogModalMeta().submitLabel }}
               </button>
             </div>
           </div>
@@ -2158,6 +2163,7 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
   newGroupNameInput = 'Custom Unit';
 
   isAddCustomAccessoryModalOpen = signal(false);
+  editingCatalogItemId = signal<string | null>(null);
   newAccessoryName = '';
   newAccessoryDesc = '';
   newAccessoryRate = 2500;
@@ -3425,6 +3431,7 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
 
   openAddCatalogItemModal(): void {
     this.addCatalogModalScope.set(this.getCurrentCatalogKind());
+    this.editingCatalogItemId.set(null);
     this.newAccessoryName = '';
     this.newAccessoryDesc = '';
     this.newAccessoryRate = 2500;
@@ -3435,7 +3442,20 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
   }
 
   closeAddAccessoryModal(): void {
+    this.editingCatalogItemId.set(null);
     this.isAddCustomAccessoryModalOpen.set(false);
+  }
+
+  openEditCatalogItemModal(item: AccessoryItem): void {
+    this.addCatalogModalScope.set(this.getCurrentCatalogKind());
+    this.editingCatalogItemId.set(item.id);
+    this.newAccessoryName = item.name;
+    this.newAccessoryDesc = item.description;
+    this.newAccessoryRate = item.rate;
+    this.newAccessoryQty = item.quantity;
+    this.newAccessoryBrand = item.brand || '';
+    this.newAccessoryModel = item.model || '';
+    this.isAddCustomAccessoryModalOpen.set(true);
   }
 
   confirmAddCustomAccessory(): void {
@@ -3447,19 +3467,43 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
     const scope = this.getCatalogScopeByKind(kind);
     if (!scope) return;
 
-    const idPrefix = kind === 'APPLIANCES' ? 'app' : kind === 'OTHERS' ? 'oth' : 'acc';
-    const newItem: AccessoryItem = {
-      id: `${idPrefix}-${Date.now()}`,
-      name,
-      brand: this.newAccessoryBrand.trim() || undefined,
-      model: this.newAccessoryModel.trim() || undefined,
-      description: this.newAccessoryDesc.trim() || cfg.defaultDesc,
-      rate: this.newAccessoryRate || 1000,
-      quantity: this.newAccessoryQty || 1,
-      total: (this.newAccessoryRate || 1000) * (this.newAccessoryQty || 1),
-    };
+    const editId = this.editingCatalogItemId();
+    const rate = this.newAccessoryRate || 1000;
+    const qty = this.newAccessoryQty || 1;
 
-    this.commitCatalogScopeUpdate(kind, [...scope.items, newItem]);
+    if (editId) {
+      // UPDATE existing item
+      const updatedItems = scope.items.map(i =>
+        i.id === editId
+          ? {
+              ...i,
+              name,
+              brand: this.newAccessoryBrand.trim() || undefined,
+              model: this.newAccessoryModel.trim() || undefined,
+              description: this.newAccessoryDesc.trim() || cfg.defaultDesc,
+              rate,
+              quantity: qty,
+              total: rate * qty,
+            }
+          : i
+      );
+      this.commitCatalogScopeUpdate(kind, updatedItems);
+    } else {
+      // ADD new item
+      const idPrefix = kind === 'APPLIANCES' ? 'app' : kind === 'OTHERS' ? 'oth' : 'acc';
+      const newItem: AccessoryItem = {
+        id: `${idPrefix}-${Date.now()}`,
+        name,
+        brand: this.newAccessoryBrand.trim() || undefined,
+        model: this.newAccessoryModel.trim() || undefined,
+        description: this.newAccessoryDesc.trim() || cfg.defaultDesc,
+        rate,
+        quantity: qty,
+        total: rate * qty,
+      };
+      this.commitCatalogScopeUpdate(kind, [...scope.items, newItem]);
+    }
+
     this.closeAddAccessoryModal();
   }
 
