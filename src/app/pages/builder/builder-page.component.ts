@@ -588,7 +588,7 @@ import {
                                   <input type="checkbox" [(ngModel)]="item.hinges" (change)="onWoodworkChanged()"
                                          class="rounded text-amber-900 focus:ring-amber-800 cursor-pointer"
                                          [title]="isFrameAndShutter(item.product) ? 'Apply hinges (Hettich ₹120/sft or Salice ₹160/sft)' : 'Toggle Hettich hinges application'" />
-                                  @if (isFrameAndShutter(item.product)) {
+                                  @if (item.hinges) {
                                     <select [ngModel]="getEffectiveHingeBrandForItem(item)"
                                             (ngModelChange)="onItemHingeBrandChange(group, item, $event)"
                                             [disabled]="getItemQuality(item) === 'Luxury'"
@@ -1573,6 +1573,21 @@ import {
                        class="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-stone-400" />
               </div>
 
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold uppercase tracking-wider text-stone-500 mb-1">Brand</label>
+                  <input type="text" [(ngModel)]="newAccessoryBrand"
+                         placeholder="e.g. Hettich, Hafele"
+                         class="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-stone-400" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold uppercase tracking-wider text-stone-500 mb-1">Model</label>
+                  <input type="text" [(ngModel)]="newAccessoryModel"
+                         placeholder="e.g. OrgaTray 590"
+                         class="w-full border border-stone-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-stone-400" />
+                </div>
+              </div>
+
               <div>
                 <label class="block text-xs font-semibold uppercase tracking-wider text-stone-500 mb-1">Description / Spec</label>
                 <input type="text" [(ngModel)]="newAccessoryDesc"
@@ -2147,6 +2162,8 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
   newAccessoryDesc = '';
   newAccessoryRate = 2500;
   newAccessoryQty = 1;
+  newAccessoryBrand = '';
+  newAccessoryModel = '';
 
   // Client form transient state
   clientName = '';
@@ -3412,6 +3429,8 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
     this.newAccessoryDesc = '';
     this.newAccessoryRate = 2500;
     this.newAccessoryQty = 1;
+    this.newAccessoryBrand = '';
+    this.newAccessoryModel = '';
     this.isAddCustomAccessoryModalOpen.set(true);
   }
 
@@ -3432,6 +3451,8 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
     const newItem: AccessoryItem = {
       id: `${idPrefix}-${Date.now()}`,
       name,
+      brand: this.newAccessoryBrand.trim() || undefined,
+      model: this.newAccessoryModel.trim() || undefined,
       description: this.newAccessoryDesc.trim() || cfg.defaultDesc,
       rate: this.newAccessoryRate || 1000,
       quantity: this.newAccessoryQty || 1,
