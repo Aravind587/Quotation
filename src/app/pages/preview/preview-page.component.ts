@@ -17,11 +17,17 @@ import addonsData from '../../data/addons.json';
   imports: [CommonModule, RouterLink, IconComponent],
   styles: [`
     @media print {
+      * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; color-adjust: exact !important; }
       body { background: white !important; font-size: 11px !important; }
       .no-print { display: none !important; }
-      .print-page-break { page-break-after: always !important; }
-      #quotation-printable { box-shadow: none !important; border: none !important; padding: 0 !important; width: 100% !important; max-width: 100% !important; }
+      .print-page-break { page-break-before: always !important; }
+      #quotation-printable { box-shadow: none !important; border: none !important; padding: 0 !important; width: 100% !important; max-width: 100% !important; margin: 0 !important; border-radius: 0 !important; }
+      table { page-break-inside: auto; width: 100%; }
+      tr { page-break-inside: avoid; page-break-after: auto; }
+      thead { display: table-header-group; }
+      .mb-10 { page-break-inside: avoid; }
     }
+    .scope-hdr { position: relative; }
   `],
   template: `
     <div class="px-4 py-6 min-h-screen" style="background:#f5f0e8">
@@ -582,6 +588,9 @@ import addonsData from '../../data/addons.json';
           </div>
         </ng-template>
 
+        <!-- Decorative rule separating header from scope sections -->
+        <div class="my-6 border-t-2 border-stone-800"></div>
+
         <!-- ============================================================== -->
         <!-- 1. FALSE CEILING SECTION                                       -->
         <!-- ============================================================== -->
@@ -966,11 +975,11 @@ export class PreviewPageComponent implements OnInit {
       case 'CENTER':
         return {
           docShellClass: 'bg-white rounded-2xl shadow-card max-w-5xl mx-auto p-8 sm:p-10 font-sans text-xs border-2 border-amber-200 border-t-4 border-t-amber-800',
-          sectionHeaderClass: 'flex flex-col items-center text-center gap-0.5 pb-2 border-b-2 border-amber-800/60 mb-3',
+          sectionHeaderClass: 'flex items-center justify-between px-4 py-2.5 rounded-lg bg-amber-900 text-white mb-4',
           sectionTitleRowClass: 'flex items-center justify-center gap-2',
-          sectionDotClass: 'w-2 h-2 rounded-full bg-amber-800',
-          sectionTitleClass: 'text-sm font-bold uppercase tracking-wider text-amber-950',
-          sectionSubtitleClass: 'text-[11px] font-semibold text-amber-800',
+          sectionDotClass: 'w-2 h-2 rounded-full bg-amber-200',
+          sectionTitleClass: 'text-sm font-bold uppercase tracking-wider text-white',
+          sectionSubtitleClass: 'text-xs font-semibold text-amber-200',
           tableBoxClass: 'overflow-x-auto border border-amber-200 rounded-xl mb-4',
           tableHeadClass: 'bg-amber-900 text-[10px] uppercase font-bold text-amber-50 tracking-wider border-b border-amber-900',
           roomRowClass: 'bg-amber-50/70 font-bold text-amber-950 border-t border-amber-200',
@@ -989,11 +998,11 @@ export class PreviewPageComponent implements OnInit {
       case 'RIGHT':
         return {
           docShellClass: 'bg-white rounded-xl shadow-card max-w-5xl mx-auto p-8 sm:p-10 font-sans text-xs border border-slate-200 border-t-4 border-t-slate-800',
-          sectionHeaderClass: 'flex items-center justify-between flex-row-reverse pb-2 border-b-2 border-slate-800 mb-3',
-          sectionTitleRowClass: 'flex items-center gap-2 flex-row-reverse border-r-4 border-slate-800 pr-2.5',
+          sectionHeaderClass: 'flex items-center justify-between flex-row-reverse px-4 py-2.5 rounded-lg bg-slate-800 text-white mb-4',
+          sectionTitleRowClass: 'flex items-center gap-2 flex-row-reverse',
           sectionDotClass: 'hidden',
-          sectionTitleClass: 'text-sm font-bold uppercase tracking-wider text-slate-900',
-          sectionSubtitleClass: 'text-xs font-semibold text-slate-500',
+          sectionTitleClass: 'text-sm font-bold uppercase tracking-wider text-white',
+          sectionSubtitleClass: 'text-xs font-semibold text-slate-300',
           tableBoxClass: 'overflow-x-auto border border-slate-200 rounded-lg mb-4',
           tableHeadClass: 'bg-slate-800 text-[10px] uppercase font-bold text-white tracking-wider border-b border-slate-800',
           roomRowClass: 'bg-slate-100/90 font-bold text-slate-900 border-t border-slate-200',
@@ -1011,7 +1020,7 @@ export class PreviewPageComponent implements OnInit {
         };
       case 'EXECUTIVE':
         return {
-          docShellClass: 'bg-white rounded-2xl shadow-card max-w-5xl mx-auto p-8 sm:p-10 font-sans text-xs border border-stone-300',
+          docShellClass: 'bg-white max-w-5xl mx-auto p-8 sm:p-10 font-sans text-xs',
           sectionHeaderClass: 'flex items-center justify-between px-4 py-2.5 rounded-lg bg-stone-900 text-white mb-3',
           sectionTitleRowClass: 'flex items-center gap-2',
           sectionDotClass: 'w-2.5 h-2.5 rounded-full bg-amber-400',
@@ -1035,18 +1044,18 @@ export class PreviewPageComponent implements OnInit {
       default:
         return {
           docShellClass: 'bg-white rounded-2xl shadow-card max-w-5xl mx-auto p-8 sm:p-10 font-sans text-xs border border-stone-200',
-          sectionHeaderClass: 'flex items-center justify-between pb-2 border-b-2 border-stone-800 mb-3',
+          sectionHeaderClass: 'flex items-center justify-between px-4 py-2.5 rounded-lg bg-stone-800 text-white mb-4',
           sectionTitleRowClass: 'flex items-center gap-2',
-          sectionDotClass: 'w-2.5 h-2.5 rounded-full bg-amber-900',
-          sectionTitleClass: 'text-sm font-bold uppercase tracking-wider text-stone-900',
-          sectionSubtitleClass: 'text-xs font-semibold text-stone-500',
+          sectionDotClass: 'w-2.5 h-2.5 rounded-full bg-amber-400',
+          sectionTitleClass: 'text-sm font-bold uppercase tracking-wider text-white',
+          sectionSubtitleClass: 'text-xs font-semibold text-amber-300',
           tableBoxClass: 'overflow-x-auto border border-stone-200 rounded-xl mb-4',
-          tableHeadClass: 'bg-stone-100 text-[10px] uppercase font-bold text-stone-700 tracking-wider border-b border-stone-200',
-          roomRowClass: 'bg-stone-50/90 font-bold text-stone-900 border-t border-stone-200',
-          groupRowClass: 'bg-amber-100/60 text-stone-900 font-bold border-t border-amber-200',
-          subtotalBarClass: 'flex justify-between items-center py-2 px-4 bg-stone-100 rounded-lg text-xs font-bold text-stone-900 mb-4',
+          tableHeadClass: 'bg-stone-800 text-[10px] uppercase font-bold text-white tracking-wider',
+          roomRowClass: 'bg-stone-100 font-bold text-stone-900 border-t-2 border-stone-300',
+          groupRowClass: 'bg-amber-50 text-amber-950 font-bold border-t border-amber-200',
+          subtotalBarClass: 'flex justify-between items-center py-2 px-4 bg-stone-800 text-white rounded-lg text-xs font-bold mb-4',
           subTableBoxClass: 'border border-stone-200 rounded-xl overflow-hidden mb-4',
-          subTableTitleClass: 'bg-stone-100 px-4 py-2 border-b border-stone-200 font-bold text-stone-800 uppercase text-[10px] tracking-wider',
+          subTableTitleClass: 'bg-stone-700 px-4 py-2 font-bold text-white uppercase text-[10px] tracking-wider',
           summaryBannerClass: 'mb-8 p-5 rounded-2xl bg-stone-900 text-white',
           summaryAccentClass: 'text-amber-400',
           infoCardClass: 'p-4 rounded-xl bg-stone-50 border border-stone-200',
