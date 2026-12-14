@@ -113,11 +113,14 @@ export function isSaliceRateEnding(rate: number): boolean {
   return rounded > 0 && rounded % 100 === 40;
 }
 
-export function getEffectiveHingeBrand(item: Pick<WoodworkLineItem, 'product' | 'baseRate' | 'hinges' | 'hingeBrand'>): HingeBrand {
-  if (!isFrameAndShutterProduct(item.product)) return 'Hettich';
+export function getEffectiveHingeBrand(
+  item: Pick<WoodworkLineItem, 'product' | 'quality' | 'baseRate' | 'hinges' | 'hingeBrand'>
+): HingeBrand {
+  if ((item.quality || '').trim().toLowerCase() === 'luxury') return 'Salice';
   if (item.hingeBrand === 'Salice') return 'Salice';
   if (item.hingeBrand === 'Hettich') return 'Hettich';
-  return isSaliceRateEnding(item.baseRate) ? 'Salice' : 'Hettich';
+  if (isFrameAndShutterProduct(item.product) && isSaliceRateEnding(item.baseRate)) return 'Salice';
+  return 'Hettich';
 }
 
 export function getProductFinishCategory(product: string): FinishCategory {
@@ -131,9 +134,30 @@ export function getProductFinishCategory(product: string): FinishCategory {
   return 'UNIT';
 }
 
-export const WOODWORK_PRODUCT_SUGGESTIONS: string[] = [
+export const MODULAR_PRODUCT_OPTIONS: string[] = [
   'Base Unit',
   'Wall Unit',
+  'Loft Frame & Shutter',
+  'Loft - Box',
+  'Drawers',
+  'Sliding Mechanism',
+  'Glass Shutters',
+  'Mirror Panel',
+  'Mirror with Paneling',
+  'Mirror with Storage',
+];
+
+export const MANUAL_WORKS_PRODUCT_OPTIONS: string[] = [
+  'Paneling',
+  'Wallpaper',
+  'Texture Paint',
+  'Base Unit - Box',
+  'Wall Unit - Box',
+];
+
+export const WOODWORK_PRODUCT_SUGGESTIONS: string[] = [
+  ...MODULAR_PRODUCT_OPTIONS,
+  ...MANUAL_WORKS_PRODUCT_OPTIONS,
   'Tall Unit',
   'Loft Unit',
   'Openable Wardrobe',
@@ -144,7 +168,6 @@ export const WOODWORK_PRODUCT_SUGGESTIONS: string[] = [
   'Back Panel / Back Wall',
   'Bed Back Wall',
   'Sofa Back Wall',
-  'Drawers',
   'Wardrobe/Quadro Drawers',
   'Dresser Base Unit',
   'Side Box',
@@ -154,9 +177,6 @@ export const WOODWORK_PRODUCT_SUGGESTIONS: string[] = [
   'Mirror Paneling',
   'Mirror With Panel',
   'Mirror With Storage',
-  'Wallpaper',
-  'Texture Paint',
-  'Sliding Mechanism',
   'Panel Beading',
   'Gypsum Packing Above Arch',
   'Toilet-door-above unit',
@@ -209,6 +229,7 @@ export const RATE_CARD: RateCardItem[] = [
   { id: 'rc-33', product: 'Wallpaper', finish: 'Wallpaper', baseRate: 150, netRate: 110, unit: 'sft', hinges: false, category: 'Living & Wall' },
   { id: 'rc-34', product: 'Texture Paint', finish: 'Texture Paint', baseRate: 220, netRate: 170, unit: 'sft', hinges: false, category: 'Living & Wall' },
   { id: 'rc-35', product: 'Mirror Paneling', finish: 'Mirror Paneling', baseRate: 850, netRate: 640, unit: 'sft', hinges: false, category: 'Living & Wall' },
+  { id: 'rc-36', product: 'Glass Shutters', finish: 'Tinted Glass', baseRate: 1300, netRate: 980, unit: 'sft', hinges: true, category: 'Living & Display' },
 ];
 
 export function getFinishesForProductAndQuality(
@@ -237,7 +258,7 @@ export function getFinishesForProductAndQuality(
   };
   const addCustomFinishes = () => {
     const defaultHinges = category === 'UNIT'
-      ? !/loft/i.test(product || '')
+      ? !/loft|\bbox\b/i.test(product || '')
       : isFrameAndShutterProduct(product);
     for (const custom of customFinishRates) {
       if (custom.quality === quality && custom.finish.trim()) {
@@ -293,7 +314,7 @@ export function getFinishesForProductAndQuality(
     ? PANELING_FINISH_TIERS
     : UNIT_FINISH_TIERS;
   const defaultHinges = category === 'UNIT'
-    ? !/loft/i.test(product || '')
+    ? !/loft|\bbox\b/i.test(product || '')
     : isFrameAndShutterProduct(product);
 
   for (const def of tierList) {
@@ -349,10 +370,19 @@ export function resolveTierRateForItem(
   return lam ?? options[0];
 }
 
+export type QuickUnitCategory = 'Living Area' | 'Kitchen Area' | 'Bedroom' | 'Other';
+
+export const QUICK_UNIT_CATEGORIES: QuickUnitCategory[] = [
+  'Living Area',
+  'Kitchen Area',
+  'Bedroom',
+  'Other',
+];
+
 export interface UnitGroupPreset {
   id: string;
   name: string;
-  category: string;
+  category: QuickUnitCategory;
   defaultItems: Array<{
     product: string;
     finish: string;
@@ -371,7 +401,7 @@ export const UNIT_GROUP_PRESETS: UnitGroupPreset[] = [
   {
     id: 'preset-tv-unit',
     name: 'TV Unit',
-    category: 'Hall / Living Room',
+    category: 'Living Area',
     defaultItems: [
       { product: 'Base Unit', finish: 'Laminate', width: 8, height: 1.5, deduction: 0, baseRate: 2380, netRate: 1790, hinges: true },
       { product: 'Drawers', finish: 'Hardware & Box', width: 1, height: 2, deduction: 0, baseRate: 4000, netRate: 3000, hinges: false },
@@ -382,7 +412,7 @@ export const UNIT_GROUP_PRESETS: UnitGroupPreset[] = [
   {
     id: 'preset-sofa-wall',
     name: 'Sofa Back Wall',
-    category: 'Hall / Living Room',
+    category: 'Living Area',
     defaultItems: [
       { product: 'Sofa Back Wall', finish: 'Texture Paint', width: 12, height: 9.5, deduction: 0, baseRate: 350, netRate: 260, hinges: false },
       { product: 'Panel Beading', finish: 'Readymade Beadings', width: 28, height: 1, deduction: 0, baseRate: 350, netRate: 260, hinges: false },
@@ -391,7 +421,7 @@ export const UNIT_GROUP_PRESETS: UnitGroupPreset[] = [
   {
     id: 'preset-arch-paneling',
     name: 'Arch Paneling',
-    category: 'Hall / Dining',
+    category: 'Living Area',
     defaultItems: [
       { product: 'Back Wall / Panel / Arch', finish: 'Laminate', width: 9, height: 8, deduction: 18, baseRate: 1300, netRate: 980, hinges: false, remarks: 'Cutout for passageway' },
       { product: 'Gypsum Packing Above Arch', finish: 'Gypsum Framework', width: 9, height: 2, deduction: 0, baseRate: 86.67, netRate: 65, hinges: false },
@@ -400,7 +430,7 @@ export const UNIT_GROUP_PRESETS: UnitGroupPreset[] = [
   {
     id: 'preset-kitchen-b',
     name: 'Kitchen Elevation B',
-    category: 'Kitchen',
+    category: 'Kitchen Area',
     defaultItems: [
       { product: 'Base Unit', finish: 'Laminate + Polymer', width: 10, height: 2.75, deduction: 0, baseRate: 2666.67, netRate: 2000, hinges: true },
       { product: 'Wall Unit', finish: 'Laminate + Fluted Glass', width: 10, height: 2, deduction: 0, baseRate: 3693, netRate: 2770, hinges: true },
@@ -410,7 +440,7 @@ export const UNIT_GROUP_PRESETS: UnitGroupPreset[] = [
   {
     id: 'preset-kitchen-c',
     name: 'Kitchen Elevation C',
-    category: 'Kitchen',
+    category: 'Kitchen Area',
     defaultItems: [
       { product: 'Base Unit', finish: 'Laminate', width: 8, height: 2.75, deduction: 0, baseRate: 2380, netRate: 1790, hinges: true },
       { product: 'Tall Unit', finish: 'Laminate', width: 2, height: 7, deduction: 0, baseRate: 2380, netRate: 1790, hinges: true },
@@ -421,7 +451,7 @@ export const UNIT_GROUP_PRESETS: UnitGroupPreset[] = [
   {
     id: 'preset-dining-crockery',
     name: 'Dining & Crockery',
-    category: 'Dining',
+    category: 'Living Area',
     defaultItems: [
       { product: 'Base Unit', finish: 'Laminate', width: 5, height: 2.5, deduction: 0, baseRate: 2380, netRate: 1790, hinges: true },
       { product: 'Wall Unit', finish: 'Laminate + Fluted Glass', width: 5, height: 4, deduction: 0, baseRate: 3693, netRate: 2770, hinges: true },
@@ -469,7 +499,7 @@ export const UNIT_GROUP_PRESETS: UnitGroupPreset[] = [
   {
     id: 'preset-pooja',
     name: 'Pooja',
-    category: 'Pooja',
+    category: 'Other',
     defaultItems: [
       { product: 'Base Unit', finish: 'Laminate', width: 4, height: 2.5, deduction: 0, baseRate: 2380, netRate: 1790, hinges: true },
       { product: 'Pooja Door', finish: 'Wooden with Fluted Glass', width: 4, height: 5, deduction: 0, baseRate: 1700, netRate: 1280, hinges: true },
@@ -479,7 +509,7 @@ export const UNIT_GROUP_PRESETS: UnitGroupPreset[] = [
   {
     id: 'preset-vanity',
     name: 'Vanity',
-    category: 'Bathroom',
+    category: 'Other',
     defaultItems: [
       { product: 'Base Unit', finish: 'Laminate', width: 3, height: 2.5, deduction: 0, baseRate: 2380, netRate: 1790, hinges: true },
       { product: 'Mirror With Storage', finish: 'Mirror with Concealed Box', width: 3, height: 3, deduction: 0, baseRate: 2000, netRate: 1500, hinges: true },
@@ -488,7 +518,7 @@ export const UNIT_GROUP_PRESETS: UnitGroupPreset[] = [
   {
     id: 'preset-study',
     name: 'Study',
-    category: 'Study',
+    category: 'Other',
     defaultItems: [
       { product: 'Study Ledge', finish: 'Laminate', width: 4.5, height: 1.5, deduction: 0, baseRate: 1300, netRate: 980, hinges: false },
       { product: 'Wall Unit', finish: 'Laminate', width: 4.5, height: 2.5, deduction: 0, baseRate: 2380, netRate: 1790, hinges: true },
@@ -497,7 +527,7 @@ export const UNIT_GROUP_PRESETS: UnitGroupPreset[] = [
   {
     id: 'preset-shoe-rack',
     name: 'Shoe Rack',
-    category: 'Foyer / Entrance',
+    category: 'Other',
     defaultItems: [
       { product: 'Base Unit', finish: 'Laminate', width: 4, height: 3, deduction: 0, baseRate: 2380, netRate: 1790, hinges: true },
       { product: 'Back Panel / Back Wall', finish: 'Readymade Louvers', width: 4, height: 5, deduction: 0, baseRate: 1400, netRate: 1050, hinges: false },
@@ -506,11 +536,65 @@ export const UNIT_GROUP_PRESETS: UnitGroupPreset[] = [
 ];
 
 export const ACCESSORY_CATALOG: AccessoryItem[] = [
-  { id: 'acc-1', name: 'Bottle Pullout', description: '2-tier / 3-tier chrome wire pullout with soft-close slides', rate: 9900, quantity: 1, total: 9900, image: 'assets/accessories/bottle-pullout.png' },
-  { id: 'acc-2', name: 'Tandems (Soft-Close Drawers)', description: 'Hettich InnoTech / Atira drawer box system with Quadro runner', rate: 4200, quantity: 4, total: 16800, image: 'assets/accessories/tandem.png' },
-  { id: 'acc-3', name: 'PVC Cutlery Tray', description: 'Modular food-grade adjustable cutlery organiser tray', rate: 1100, quantity: 3, total: 3300, image: 'assets/accessories/cutlery-tray.png' },
-  { id: 'acc-4', name: 'Plate Rack & Thali Basket', description: 'Stainless steel 304 grade plate and saucer organiser', rate: 1000, quantity: 3, total: 3000, image: 'assets/accessories/plate-rack.png' },
-  { id: 'acc-5', name: 'Rolling Shutters (Glass / PVC)', description: 'Vertical tambour door appliance garage with counter balancing', rate: 14900, quantity: 1, total: 14900, image: 'assets/accessories/rolling-shutter.png' },
+  { id: 'acc-1', name: 'Bottle Pullout', brand: 'Hettich', model: 'Cargo IQ Plus 300', description: '2-tier / 3-tier chrome wire pullout with soft-close slides', rate: 9900, quantity: 1, total: 9900, image: 'assets/accessories/bottle-pullout.png' },
+  { id: 'acc-2', name: 'Tandems (Soft-Close Drawers)', brand: 'Hettich', model: 'InnoTech Atira / Quadro', description: 'Hettich InnoTech / Atira drawer box system with Quadro runner', rate: 4200, quantity: 4, total: 16800, image: 'assets/accessories/tandem.png' },
+  { id: 'acc-3', name: 'PVC Cutlery Tray', brand: 'Hettich', model: 'OrgaTray 590', description: 'Modular food-grade adjustable cutlery organiser tray', rate: 1100, quantity: 3, total: 3300, image: 'assets/accessories/cutlery-tray.png' },
+  { id: 'acc-4', name: 'Plate Rack & Thali Basket', brand: 'Ebco', model: 'SS304 Pull-out Rack', description: 'Stainless steel 304 grade plate and saucer organiser', rate: 1000, quantity: 3, total: 3000, image: 'assets/accessories/plate-rack.png' },
+  { id: 'acc-5', name: 'Rolling Shutters (Glass / PVC)', brand: 'Hafele', model: 'Tambour Box 600mm', description: 'Vertical tambour door appliance garage with counter balancing', rate: 14900, quantity: 1, total: 14900, image: 'assets/accessories/rolling-shutter.png' },
+];
+
+export const APPLIANCE_CATALOG: AccessoryItem[] = [
+  { id: 'app-1', name: 'Built-in Hob (4 Burner)', brand: 'Faber', model: 'Galaxy Plus 4BB', description: 'Toughened black glass brass burner built-in cooktop', rate: 24500, quantity: 0, total: 0 },
+  { id: 'app-2', name: 'Kitchen Chimney (90cm)', brand: 'Faber', model: 'Hood Crest FL 90', description: 'Filterless auto-clean baffle / motion-sensor wall hood', rate: 28000, quantity: 0, total: 0 },
+  { id: 'app-3', name: 'Built-in Oven (60cm)', brand: 'Bosch', model: 'Serie 6 HBF534', description: 'Multi-function convection built-in oven with rotisserie', rate: 45000, quantity: 0, total: 0 },
+  { id: 'app-4', name: 'Built-in Microwave', brand: 'Bosch', model: 'Serie 4 BFL554', description: '28L integrated grill & convection microwave unit', rate: 32000, quantity: 0, total: 0 },
+  { id: 'app-5', name: 'Built-in Dishwasher', brand: 'Bosch', model: 'Serie 6 SMV46', description: '14-place setting integrated stainless-steel dishwasher', rate: 48000, quantity: 0, total: 0 },
+  { id: 'app-6', name: 'Integrated Refrigerator', brand: 'Bosch', model: 'KIS87AF30', description: 'Column built-in / cabinet-ready frost-free refrigerator', rate: 85000, quantity: 0, total: 0 },
+];
+
+export const OTHERS_CATALOG: AccessoryItem[] = [
+  { id: 'oth-1', name: 'Quartz / Granite Countertop', brand: 'KalingaStone', model: 'Engineered Quartz 20mm', description: 'Kalinga / Caesarstone countertop supply, cutting & nosing', rate: 38000, quantity: 0, total: 0 },
+  { id: 'oth-2', name: 'SS Sink & Faucet Set', brand: 'Carysil', model: 'Waltz N100 + Pull-Out', description: 'Sound-dampened 304 grade quartz/SS sink with pull-out tap', rate: 14500, quantity: 0, total: 0 },
+  { id: 'oth-3', name: 'Toughened Glass Shower Partition', brand: 'Saint-Gobain', model: '10mm Clear Tempered', description: '10mm saint-gobain clear glass with SS304 patch fittings', rate: 22000, quantity: 0, total: 0 },
+  { id: 'oth-4', name: 'LED Mirrors & Vanity Lights', brand: 'Jaquar / Custom', model: 'Touch Defogger 36"', description: 'Defogger touch-sensor backlit bathroom / dressing mirror', rate: 12000, quantity: 0, total: 0 },
+];
+
+export const DEFAULT_CATALOG_BRAND_MODELS: Record<string, { brand: string; model: string }> = Object.fromEntries(
+  [...ACCESSORY_CATALOG, ...APPLIANCE_CATALOG, ...OTHERS_CATALOG]
+    .filter(item => item.brand || item.model)
+    .map(item => [item.id, { brand: item.brand || '', model: item.model || '' }])
+);
+
+export const FALSE_CEILING_ROOM_OPTIONS: string[] = [
+  'Entrance / Foyer',
+  'Drawing',
+  'Living',
+  'Dining',
+  'Pooja',
+  'Corridor',
+  'Kitchen',
+  'Store Room',
+  'Utility',
+  'Bedroom',
+  'Walk-in Closet',
+  'Master Bedroom',
+  'Children Bedroom',
+  'Guest Bedroom',
+  'Balcony',
+  'Untitled',
+];
+
+export const DEFAULT_FALSE_CEILING_ROOMS: string[] = [
+  'Drawing',
+  'Living',
+  'Dining',
+  'Pooja',
+  'Kitchen',
+  'Master Bedroom',
+  'Children Bedroom',
+  'Guest Bedroom',
+  'Balcony',
+  'Untitled',
 ];
 
 export const FALSE_CEILING_RATES = {
@@ -535,7 +619,7 @@ export const MODULAR_EXTRAS_DEFAULTS: WoodworkExtras = {
   packing: 9000,
   transport: 22000,
   cleaning: 6000,
-  accessoriesTotal: 47900,
+  accessoriesTotal: 0,
   ephHandlesQty: 6,
   ephHandlesRate: 4000,
   stiffenersQty: 18,
@@ -567,13 +651,13 @@ export const STANDARD_PAYMENT_SCHEDULE: PaymentMilestone[] = [
 export function createDemoQuotation(): Project {
   // 1. False Ceiling Scope
   const fcRooms: FalseCeilingRoom[] = [
-    { id: 'fc-1', roomName: 'Hall', length: 24, width: 13, grossArea: 312, wastagePercent: 10, billableSft: 340, rft: 0, manualAdjustmentSft: 0, rate: 65, total: 22100 },
-    { id: 'fc-2', roomName: 'Pooja', length: 6, width: 5, grossArea: 30, wastagePercent: 10, billableSft: 30, rft: 0, manualAdjustmentSft: 0, rate: 65, total: 1950 },
-    { id: 'fc-3', roomName: 'Kitchen', length: 14, width: 10, grossArea: 140, wastagePercent: 10, billableSft: 150, rft: 0, manualAdjustmentSft: 0, rate: 65, total: 9750 },
-    { id: 'fc-4', roomName: 'Master Bedroom', length: 16, width: 14, grossArea: 224, wastagePercent: 10, billableSft: 250, rft: 0, manualAdjustmentSft: 0, rate: 65, total: 16250 },
-    { id: 'fc-5', roomName: 'Children Bedroom', length: 14, width: 12, grossArea: 168, wastagePercent: 10, billableSft: 180, rft: 0, manualAdjustmentSft: 0, rate: 65, total: 11700 },
-    { id: 'fc-6', roomName: 'Guest Bedroom', length: 14, width: 12, grossArea: 168, wastagePercent: 10, billableSft: 180, rft: 0, manualAdjustmentSft: 0, rate: 65, total: 11700 },
-    { id: 'fc-7', roomName: 'Dining', length: 10, width: 3, grossArea: 30, wastagePercent: 10, billableSft: 30, rft: 0, manualAdjustmentSft: 0, rate: 65, total: 1950 },
+    { id: 'fc-1', roomName: 'Hall', length: 24, width: 13, grossArea: 312, wastagePercent: 10, billableSft: 340, rft: 0, totalRft: 0, manualAdjustmentSft: 0, rate: 65, total: 22100 },
+    { id: 'fc-2', roomName: 'Pooja', length: 6, width: 5, grossArea: 30, wastagePercent: 10, billableSft: 30, rft: 0, totalRft: 0, manualAdjustmentSft: 0, rate: 65, total: 1950 },
+    { id: 'fc-3', roomName: 'Kitchen', length: 14, width: 10, grossArea: 140, wastagePercent: 10, billableSft: 150, rft: 0, totalRft: 0, manualAdjustmentSft: 0, rate: 65, total: 9750 },
+    { id: 'fc-4', roomName: 'Master Bedroom', length: 16, width: 14, grossArea: 224, wastagePercent: 10, billableSft: 250, rft: 0, totalRft: 0, manualAdjustmentSft: 0, rate: 65, total: 16250 },
+    { id: 'fc-5', roomName: 'Children Bedroom', length: 14, width: 12, grossArea: 168, wastagePercent: 10, billableSft: 180, rft: 0, totalRft: 0, manualAdjustmentSft: 0, rate: 65, total: 11700 },
+    { id: 'fc-6', roomName: 'Guest Bedroom', length: 14, width: 12, grossArea: 168, wastagePercent: 10, billableSft: 180, rft: 0, totalRft: 0, manualAdjustmentSft: 0, rate: 65, total: 11700 },
+    { id: 'fc-7', roomName: 'Dining', length: 10, width: 3, grossArea: 30, wastagePercent: 10, billableSft: 30, rft: 0, totalRft: 0, manualAdjustmentSft: 0, rate: 65, total: 1950 },
   ];
 
   const totalBillableSft = 1160;
@@ -587,6 +671,7 @@ export function createDemoQuotation(): Project {
   const falseCeilingScope: FalseCeilingScope = {
     rooms: fcRooms,
     ratePerSft: 65,
+    discountPercent: 0,
     electricianCharges: 30000,
     profileLightPoints: 116,
     profileLightRate: 110,
@@ -600,28 +685,36 @@ export function createDemoQuotation(): Project {
     transportation: 3000,
     gstPercent: 0,
     totalBillableSft,
+    totalBillableRft: 0,
+    roomsTotalStandard: roomsTotal,
+    roomsTotalDiscounted: roomsTotal,
     roomsTotal,
     profileLightTotal,
     electricalMaterialTotal,
     ceilingPaintingTotal,
     woodenCeilingTotal: 0,
     wallpaperTotal: 0,
+    subtotalStandard: fcSubtotal,
     subtotal: fcSubtotal,
+    gstAmountStandard: 0,
     gstAmount: 0,
+    grandTotalStandard: fcSubtotal,
     grandTotal: fcSubtotal,
     version: 'v1'
   };
 
   // 2. Accessories Scope (Total = ₹47,900)
   const accessoryItems: AccessoryItem[] = [
-    { id: 'acc-1', name: 'Bottle Pullout', description: '2-tier / 3-tier chrome wire pullout with soft-close slides', rate: 9900, quantity: 1, total: 9900 },
-    { id: 'acc-2', name: 'Tandems (Soft-Close Drawers)', description: 'Hettich InnoTech / Atira drawer box system with Quadro runner', rate: 4200, quantity: 4, total: 16800 },
-    { id: 'acc-3', name: 'PVC Cutlery Tray', description: 'Modular food-grade adjustable cutlery organiser tray', rate: 1100, quantity: 3, total: 3300 },
-    { id: 'acc-4', name: 'Plate Rack & Thali Basket', description: 'Stainless steel 304 grade plate and saucer organiser', rate: 1000, quantity: 3, total: 3000 },
-    { id: 'acc-5', name: 'Rolling Shutters (Glass / PVC)', description: 'Vertical tambour door appliance garage with counter balancing', rate: 14900, quantity: 1, total: 14900 },
+    { id: 'acc-1', name: 'Bottle Pullout', brand: 'Hettich', model: 'Cargo IQ Plus 300', description: '2-tier / 3-tier chrome wire pullout with soft-close slides', rate: 9900, quantity: 1, total: 9900 },
+    { id: 'acc-2', name: 'Tandems (Soft-Close Drawers)', brand: 'Hettich', model: 'InnoTech Atira / Quadro', description: 'Hettich InnoTech / Atira drawer box system with Quadro runner', rate: 4200, quantity: 4, total: 16800 },
+    { id: 'acc-3', name: 'PVC Cutlery Tray', brand: 'Hettich', model: 'OrgaTray 590', description: 'Modular food-grade adjustable cutlery organiser tray', rate: 1100, quantity: 3, total: 3300 },
+    { id: 'acc-4', name: 'Plate Rack & Thali Basket', brand: 'Ebco', model: 'SS304 Pull-out Rack', description: 'Stainless steel 304 grade plate and saucer organiser', rate: 1000, quantity: 3, total: 3000 },
+    { id: 'acc-5', name: 'Rolling Shutters (Glass / PVC)', brand: 'Hafele', model: 'Tambour Box 600mm', description: 'Vertical tambour door appliance garage with counter balancing', rate: 14900, quantity: 1, total: 14900 },
   ];
   const accessoryScope: AccessoryScope = {
     items: accessoryItems,
+    discountPercent: 0,
+    subtotalStandard: 47900,
     total: 47900
   };
 
@@ -872,8 +965,43 @@ export function createDemoQuotation(): Project {
     }
   ];
 
-  const subtotalStandard = 2196349;
-  const subtotalDiscounted = 1656772.5;
+  const defaultModularDiscount = 25;
+  const normalizedWoodworkRooms: WoodworkRoom[] = woodworkRooms.map(room => {
+    const groups = room.groups.map(group => {
+      const items = group.items.map(item => {
+        const standardPrice = item.area * item.baseRate;
+        const netRate = Math.round(item.baseRate * (1 - defaultModularDiscount / 100) * 100) / 100;
+        const discountedPrice = Math.round(standardPrice * (1 - defaultModularDiscount / 100) * 100) / 100;
+        return {
+          ...item,
+          netRate,
+          rateOverride: undefined,
+          standardPrice,
+          discountedPrice,
+        };
+      });
+      const subStd = items.reduce((sum, i) => sum + i.standardPrice, 0);
+      const subDisc = items.reduce((sum, i) => sum + i.discountedPrice, 0);
+      return {
+        ...group,
+        discountPercent: defaultModularDiscount,
+        items,
+        subtotalStandard: subStd,
+        subtotalDiscounted: subDisc,
+      };
+    });
+    const rmStd = groups.reduce((sum, g) => sum + g.subtotalStandard, 0);
+    const rmDisc = groups.reduce((sum, g) => sum + g.subtotalDiscounted, 0);
+    return {
+      ...room,
+      groups,
+      subtotalStandard: rmStd,
+      subtotalDiscounted: rmDisc,
+    };
+  });
+
+  const subtotalStandard = normalizedWoodworkRooms.reduce((sum, r) => sum + r.subtotalStandard, 0);
+  const subtotalDiscounted = normalizedWoodworkRooms.reduce((sum, r) => sum + r.subtotalDiscounted, 0);
 
   const extras: WoodworkExtras = {
     designCharges: 30000,
@@ -884,7 +1012,7 @@ export function createDemoQuotation(): Project {
     packing: 9000,
     transport: 22000,
     cleaning: 6000,
-    accessoriesTotal: 47900,
+    accessoriesTotal: 0,
     ephHandlesQty: 6,
     ephHandlesRate: 4000, // 24000
     stiffenersQty: 18,
@@ -896,22 +1024,22 @@ export function createDemoQuotation(): Project {
     indirectProfileLightsRate: 550,
   };
 
-  const extrasTotal = 30000 + 39090 + 9000 + 22000 + 6000 + 47900 + 24000 + 32400 + 37400; // 247790
+  const extrasTotal = 30000 + 39090 + 9000 + 22000 + 6000 + 24000 + 32400 + 37400; // 199890
 
-  const totalStandard = subtotalStandard + extrasTotal; // 2444139
-  const totalDiscounted = subtotalDiscounted + extrasTotal; // 1904562.5
+  const totalStandard = subtotalStandard + extrasTotal;
+  const totalDiscounted = subtotalDiscounted + extrasTotal;
 
-  const gstStandard = totalStandard * 0.18; // 439945.02
-  const gstDiscounted = totalDiscounted * 0.18; // 342821.25
+  const gstStandard = totalStandard * 0.18;
+  const gstDiscounted = totalDiscounted * 0.18;
 
-  const grandTotalStandard = Math.round(totalStandard + gstStandard); // 2884084
-  const grandTotalDiscounted = Math.round(totalDiscounted + gstDiscounted); // 2247384
-  const savingsTotal = grandTotalStandard - grandTotalDiscounted; // 636700
+  const grandTotalStandard = Math.round(totalStandard + gstStandard);
+  const grandTotalDiscounted = Math.round(totalDiscounted + gstDiscounted);
+  const savingsTotal = grandTotalStandard - grandTotalDiscounted;
 
   const woodworkScope: WoodworkScope = {
-    rooms: woodworkRooms,
+    rooms: normalizedWoodworkRooms,
     extras,
-    discountPercent: 25,
+    discountPercent: 0,
     gstPercent: 18,
     subtotalStandard,
     subtotalDiscounted,
@@ -925,14 +1053,32 @@ export function createDemoQuotation(): Project {
     savingsTotal,
   };
 
-  // 4. Payment Schedule (Exact balance to Grand Total ₹22,47,384)
+  // 4. Payment Schedule balanced cleanly to combined project grand total
+  const demoCombinedGrand = grandTotalDiscounted + fcSubtotal + accessoryScope.total;
+  const msToken = 50000;
+  const ms2d = Math.round(demoCombinedGrand * 0.10);
+  const msDispatch = Math.round(demoCombinedGrand * 0.25);
+  const msPreShutters = Math.round(demoCombinedGrand * 0.10);
+  const msHandover = 50000;
+  const msProduction = Math.max(0, demoCombinedGrand - (msToken + ms2d + msDispatch + msPreShutters + msHandover));
   const paymentSchedule: PaymentMilestone[] = [
-    { id: 'ms-1', label: 'Token Booking Advance', amount: 50000, isToken: true, notes: 'Payable upon confirmation & site survey' },
-    { id: 'ms-2', label: 'Design Approval & 2D Drawings Sign-off (10%)', percentage: 10, amount: 224738, notes: 'Payable upon 2D layout & floor plan approval' },
-    { id: 'ms-3', label: 'Production Sign-off & Factory Order (50% less token)', percentage: 40, amount: 1073692, notes: 'Payable before dispatch to manufacturing' },
-    { id: 'ms-4', label: 'Material Dispatch & Site Delivery (25%)', percentage: 25, amount: 561846, notes: 'Payable on arrival of modular carcasses at site' },
-    { id: 'ms-5', label: 'Pre-Shutters & Hardware Installation (10%)', percentage: 10, amount: 287108, notes: 'Payable on completion of internal boxes assembly' },
-    { id: 'ms-6', label: 'Handover & Final Snagging Completion', amount: 50000, notes: 'Payable upon final inspection & keys handover' },
+    { id: 'ms-1', label: 'Token Booking Advance', amount: msToken, isToken: true, notes: 'Payable upon confirmation & site survey' },
+    { id: 'ms-2', label: 'Design Approval & 2D Drawings Sign-off (10%)', percentage: 10, amount: ms2d, notes: 'Payable upon 2D layout & floor plan approval' },
+    { id: 'ms-3', label: 'Production Sign-off & Factory Order (50% less token)', percentage: 40, amount: msProduction, notes: 'Payable before dispatch to manufacturing' },
+    { id: 'ms-4', label: 'Material Dispatch & Site Delivery (25%)', percentage: 25, amount: msDispatch, notes: 'Payable on arrival of modular carcasses at site' },
+    { id: 'ms-5', label: 'Pre-Shutters & Hardware Installation (10%)', percentage: 10, amount: msPreShutters, notes: 'Payable on completion of internal boxes assembly' },
+    { id: 'ms-6', label: 'Handover & Final Snagging Completion', amount: msHandover, notes: 'Payable upon final inspection & keys handover' },
+  ];
+
+  const demoRoomNames = [
+    'Hall / Living Room',
+    'Kitchen',
+    'Dining',
+    'Pooja',
+    'Master Bedroom',
+    'Children Bedroom',
+    'Guest Bedroom',
+    'Vanity & Shoe Rack',
   ];
 
   return {
@@ -955,12 +1101,18 @@ export function createDemoQuotation(): Project {
     activeScope: 'SUMMARY',
     scopes: {
       falseCeiling: true,
+      manualWorks: true,
       woodwork: true,
       accessories: true,
+      appliances: false,
+      others: false,
     },
     falseCeilingScope,
+    manualWorksScope: createEmptyWoodworkScope(demoRoomNames, 'Premium', 'mw-rm'),
     woodworkScope,
     accessoryScope,
+    appliancesScope: createEmptyAppliancesScope(),
+    othersScope: createEmptyOthersScope(),
     paymentSchedule,
     validUntil: '2026-12-31',
     versionSuffix: '-R1',
@@ -987,7 +1139,10 @@ export function createEmptyFalseCeilingScope(roomNames: string[] = [], tier: Pro
     grossArea: 0,
     wastagePercent: FALSE_CEILING_RATES.wastagePercent,
     billableSft: 0,
+    rftLength: 0,
+    rftWidth: 0,
     rft: 0,
+    totalRft: 0,
     manualAdjustmentSft: 0,
     rate: tierRates.gypsumRate,
     total: 0,
@@ -997,6 +1152,7 @@ export function createEmptyFalseCeilingScope(roomNames: string[] = [], tier: Pro
     quality: tier,
     rooms,
     ratePerSft: tierRates.gypsumRate,
+    discountPercent: 0,
     electricianCharges: 0,
     profileLightPoints: 0,
     profileLightRate: FALSE_CEILING_RATES.profileLightRate,
@@ -1010,23 +1166,72 @@ export function createEmptyFalseCeilingScope(roomNames: string[] = [], tier: Pro
     transportation: 0,
     gstPercent: 0,
     totalBillableSft: 0,
+    totalBillableRft: 0,
+    roomsTotalStandard: 0,
+    roomsTotalDiscounted: 0,
     roomsTotal: 0,
     profileLightTotal: 0,
     electricalMaterialTotal: 0,
     ceilingPaintingTotal: 0,
     woodenCeilingTotal: 0,
     wallpaperTotal: 0,
+    subtotalStandard: 0,
     subtotal: 0,
+    gstAmountStandard: 0,
     gstAmount: 0,
+    grandTotalStandard: 0,
     grandTotal: 0,
     version: 'v1',
   };
 }
 
-export function createEmptyAccessoryScope(): AccessoryScope {
+export function createEmptyCatalogScope(catalog: AccessoryItem[]): AccessoryScope {
   return {
-    items: ACCESSORY_CATALOG.map(a => ({ ...a, quantity: 0, total: 0 })),
+    items: catalog.map(item => ({ ...item, quantity: 0, total: 0 })),
+    discountPercent: 0,
+    subtotalStandard: 0,
     total: 0,
+  };
+}
+
+export function createEmptyAccessoryScope(): AccessoryScope {
+  return createEmptyCatalogScope(ACCESSORY_CATALOG);
+}
+
+export function createEmptyAppliancesScope(): AccessoryScope {
+  return createEmptyCatalogScope(APPLIANCE_CATALOG);
+}
+
+export function createEmptyOthersScope(): AccessoryScope {
+  return createEmptyCatalogScope(OTHERS_CATALOG);
+}
+
+export function createEmptyWoodworkScope(
+  roomNames: string[],
+  tier: ProjectTier = 'Standard',
+  idPrefix = 'ww-rm'
+): WoodworkScope {
+  return {
+    rooms: roomNames.map((name, idx) => ({
+      id: `${idPrefix}-${idx}`,
+      name,
+      subtotalStandard: 0,
+      subtotalDiscounted: 0,
+      groups: [],
+    })),
+    extras: createEmptyWoodworkExtras(tier),
+    discountPercent: 0,
+    gstPercent: 18,
+    subtotalStandard: 0,
+    subtotalDiscounted: 0,
+    extrasTotal: 0,
+    totalStandard: 0,
+    totalDiscounted: 0,
+    gstStandard: 0,
+    gstDiscounted: 0,
+    grandTotalStandard: 0,
+    grandTotalDiscounted: 0,
+    savingsTotal: 0,
   };
 }
 

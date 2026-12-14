@@ -1,13 +1,140 @@
 import { Injectable } from '@angular/core';
 import {
   CartItem, LineItemResult, QuotationTotals, CustomerDetails, Settings,
-  Project, Product, QualityTier, Addon
+  Project, Product, QualityTier, Addon, WoodworkScope, AccessoryScope
 } from '../models';
 import { PricingService } from './pricing.service';
+import { getEffectiveHingeBrand } from '../data/rateCard';
 
 @Injectable({ providedIn: 'root' })
 export class ExportService {
   constructor(private pricing: PricingService) { }
+
+  private appendWorkScopeSheet(
+    wb: any,
+    XLSX: any,
+    opts: {
+      sheetName: string;
+      headerTitle: string;
+      baseTotalLabel: string;
+      scope: WoodworkScope;
+      project: Project;
+      settings: Settings;
+      includeAccessories: boolean;
+      includeClientNote: boolean;
+    }
+  ): void {
+    const { sheetName, headerTitle, baseTotalLabel, scope, project, settings, includeAccessories, includeClientNote } = opts;
+    const rows: any[][] = [];
+    rows.push([settings.companyName, headerTitle]);
+    rows.push([settings.companyAddress]);
+    rows.push([`Client: ${project.client?.name || 'Valued Client'}`, '', `Quotation No: ${project.quotationNumber || 'Draft'}`]);
+    rows.push([`Site: ${project.client?.address || 'Hyderabad'}`, '', `Date: ${new Date().toLocaleDateString('en-IN')}`]);
+    rows.push([]);
+
+    rows.push([
+      'S.No', 'Room / Space', 'Unit Group', 'Product Description', 'Quality', 'External Finish',
+      'Width (ft)', 'Height (ft)', 'Deduction (sft)', 'Billable Area (sft)',
+      'Standard Rate (₹)', 'Net Rate (₹)', 'Hinges Applied', 'Standard Price (₹)', 'Discounted Price (₹)'
+    ]);
+
+    let sNo = 1;
+    for (const room of scope.rooms) {
+      for (const group of room.groups) {
+        for (const item of group.items) {
+          const hingeLabel = !item.hinges
+            ? 'No'
+            : (getEffectiveHingeBrand({ ...item, quality: item.quality || project.tier }) === 'Salice' ? 'Yes (Salice)' : 'Yes (Hettich)');
+          rows.push([
+            sNo++,
+            room.name,
+            group.name,
+            item.product,
+            item.quality || project.tier || 'Standard',
+            item.finish,
+            item.width,
+            item.height,
+            item.deduction,
+            item.area,
+            item.baseRate,
+            item.netRate,
+            hingeLabel,
+            item.standardPrice,
+            item.discountedPrice
+          ]);
+        }
+        rows.push(['', '', '', '', '', `${group.name} Subtotal:`, '', '', '', '', '', '', '', group.subtotalStandard, group.subtotalDiscounted]);
+      }
+      rows.push(['', '', '', '', '', `${room.name} Total:`, '', '', '', '', '', '', '', room.subtotalStandard, room.subtotalDiscounted]);
+      rows.push([]);
+    }
+
+    rows.push(['', '', '', '', '', baseTotalLabel, '', '', '', '', '', '', '', scope.subtotalStandard, scope.subtotalDiscounted]);
+    rows.push([]);
+
+    const ex = scope.extras;
+    const addons = ex.addonLines
+      ? this.pricing.migrateWoodworkAddonLines(ex.addonLines).lines
+      : this.pricing.buildDefaultWoodworkAddonLines(ex, 0, false);
+    rows.push(['EXTRAS & CHARGES']);
+    addons.forEach(line => {
+      const spec = this.pricing.formatAddonLineSpec(line);
+      const displayVal = (line.kind === 'ww_lower_electrical' && line.total === 0) ? 'As per actuals (₹0)' : line.total;
+      rows.push(['', line.label, '', '', spec, '', '', '', '', '', '', '', '', displayVal, displayVal]);
+    });
+    if (includeClientNote) {
+      rows.push(['', 'Counter top, granite, dado tiles', '', '', 'Client scope', '', '', '', '', '', '', '', '', 'Client scope (₹0)', 'Client scope (₹0)']);
+    }
+    rows.push(['', '', '', '', '', 'TOTAL EXTRAS:', '', '', '', '', '', '', '', scope.extrasTotal, scope.extrasTotal]);
+    rows.push([]);
+
+    rows.push(['', '', '', '', '', 'TOTAL (Base + Extras):', '', '', '', '', '', '', '', scope.totalStandard, scope.totalDiscounted]);
+    rows.push(['', '', '', '', '', `GST (${scope.gstPercent}%):`, '', '', '', '', '', '', '', scope.gstStandard, scope.gstDiscounted]);
+    rows.push(['', '', '', '', '', 'GRAND TOTAL:', '', '', '', '', '', '', '', scope.grandTotalStandard, scope.grandTotalDiscounted]);
+    rows.push(['', '', '', '', '', 'YOU SAVE:', '', '', '', '', '', '', '', '', scope.savingsTotal]);
+
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    ws['!cols'] = [{ wch: 6 }, { wch: 20 }, { wch: 22 }, { wch: 26 }, { wch: 12 }, { wch: 24 }, { wch: 10 }, { wch: 10 }, { wch: 14 }, { wch: 18 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 18 }, { wch: 18 }];
+    XLSX.utils.book_append_sheet(wb, ws, sheetName);
+  }
+
+  private appendCatalogScopeSheet(
+    wb: any,
+    XLSX: any,
+    opts: {
+      sheetName: string;
+      headerTitle: string;
+      totalLabel: string;
+      note?: string;
+      scope: AccessoryScope;
+      settings: Settings;
+    }
+  ): void {
+    const { sheetName, headerTitle, totalLabel, note, scope, settings } = opts;
+    const selectedItems = scope.items.filter(i => (i.quantity || 0) > 0);
+    const rows: any[][] = [];
+    rows.push([settings.companyName, headerTitle]);
+    rows.push([]);
+    rows.push(['S.No', 'Item Name', 'Brand', 'Model', 'Description', 'Unit Rate (₹)', 'Quantity', 'Amount (₹)']);
+    selectedItems.forEach((item, idx) => {
+      rows.push([idx + 1, item.name, item.brand || '', item.model || '', item.description, item.rate, item.quantity, item.total]);
+    });
+    rows.push([]);
+    const discountPct = scope.discountPercent ?? 0;
+    const subtotalStd = scope.subtotalStandard ?? selectedItems.reduce((sum, i) => sum + (i.total || 0), 0);
+    if (discountPct > 0 && subtotalStd > scope.total) {
+      rows.push(['', '', '', '', '', '', 'SUBTOTAL:', subtotalStd]);
+      rows.push(['', '', '', '', '', '', `DISCOUNT (${discountPct}%):`, -(subtotalStd - scope.total)]);
+    }
+    rows.push(['', '', '', '', '', '', totalLabel, scope.total]);
+    if (note) {
+      rows.push(['', note]);
+    }
+
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    ws['!cols'] = [{ wch: 6 }, { wch: 28 }, { wch: 16 }, { wch: 24 }, { wch: 42 }, { wch: 16 }, { wch: 12 }, { wch: 18 }];
+    XLSX.utils.book_append_sheet(wb, ws, sheetName);
+  }
 
   async downloadQuotationPDF(elementId = 'quotation-printable', filename = 'quotation'): Promise<void> {
     const [{ default: jsPDF }, { default: html2canvas }] = await Promise.all([
@@ -69,83 +196,8 @@ export class ExportService {
     const { project, settings } = params;
     const wb = XLSX.utils.book_new();
 
-    // Check if project has LA ITALIYA 3-Scope format
-    if (project.woodworkScope || project.falseCeilingScope) {
-      // ── SHEET 1: MODULAR WORK ──────────────────────────────────────────────
-      if (project.woodworkScope) {
-        const wwRows: any[][] = [];
-        wwRows.push([settings.companyName, 'MODULAR WOODWORK QUOTATION']);
-        wwRows.push([settings.companyAddress]);
-        wwRows.push([`Client: ${project.client?.name || 'Valued Client'}`, '', `Quotation No: ${project.quotationNumber || 'Draft'}`]);
-        wwRows.push([`Site: ${project.client?.address || 'Hyderabad'}`, '', `Date: ${new Date().toLocaleDateString('en-IN')}`]);
-        wwRows.push([]);
-
-        wwRows.push([
-          'S.No', 'Room / Space', 'Unit Group', 'Product Description', 'Quality', 'External Finish',
-          'Width (ft)', 'Height (ft)', 'Deduction (sft)', 'Billable Area (sft)',
-          'Standard Rate (₹)', 'Net Rate (₹)', 'Hinges Applied', 'Standard Price (₹)', 'Discounted Price (₹)'
-        ]);
-
-        let sNo = 1;
-        for (const room of project.woodworkScope.rooms) {
-          for (const group of room.groups) {
-            for (const item of group.items) {
-              const hingeLabel = !item.hinges
-                ? 'No'
-                : (item.hingeBrand === 'Salice' ? 'Yes (Salice)' : 'Yes (Hettich)');
-              wwRows.push([
-                sNo++,
-                room.name,
-                group.name,
-                item.product,
-                item.quality || project.tier || 'Standard',
-                item.finish,
-                item.width,
-                item.height,
-                item.deduction,
-                item.area,
-                item.baseRate,
-                item.netRate,
-                hingeLabel,
-                item.standardPrice,
-                item.discountedPrice
-              ]);
-            }
-            wwRows.push(['', '', '', '', '', `${group.name} Subtotal:`, '', '', '', '', '', '', '', group.subtotalStandard, group.subtotalDiscounted]);
-          }
-          wwRows.push(['', '', '', '', '', `${room.name} Total:`, '', '', '', '', '', '', '', room.subtotalStandard, room.subtotalDiscounted]);
-          wwRows.push([]);
-        }
-
-        wwRows.push(['', '', '', '', '', 'WOODWORK BASE TOTAL:', '', '', '', '', '', '', '', project.woodworkScope.subtotalStandard, project.woodworkScope.subtotalDiscounted]);
-        wwRows.push([]);
-
-        // Extras
-        const ex = project.woodworkScope.extras;
-        const accTotal = project.scopes?.accessories ? (project.accessoryScope?.total || 0) : 0;
-        const wwAddons = ex.addonLines ?? this.pricing.buildDefaultWoodworkAddonLines(ex, accTotal);
-        wwRows.push(['EXTRAS & CHARGES']);
-        wwAddons.forEach(line => {
-          const spec = this.pricing.formatAddonLineSpec(line);
-          const displayVal = (line.kind === 'ww_lower_electrical' && line.total === 0) ? 'As per actuals (₹0)' : line.total;
-          wwRows.push(['', line.label, '', '', spec, '', '', '', '', '', '', '', '', displayVal, displayVal]);
-        });
-        wwRows.push(['', 'Counter top, granite, dado tiles', '', '', 'Client scope', '', '', '', '', '', '', '', '', 'Client scope (₹0)', 'Client scope (₹0)']);
-        wwRows.push(['', '', '', '', '', 'TOTAL EXTRAS:', '', '', '', '', '', '', '', project.woodworkScope.extrasTotal, project.woodworkScope.extrasTotal]);
-        wwRows.push([]);
-
-        // Totals & GST
-        wwRows.push(['', '', '', '', '', 'TOTAL (Woodwork + Extras):', '', '', '', '', '', '', '', project.woodworkScope.totalStandard, project.woodworkScope.totalDiscounted]);
-        wwRows.push(['', '', '', '', '', `GST (${project.woodworkScope.gstPercent}%):`, '', '', '', '', '', '', '', project.woodworkScope.gstStandard, project.woodworkScope.gstDiscounted]);
-        wwRows.push(['', '', '', '', '', 'GRAND TOTAL:', '', '', '', '', '', '', '', project.woodworkScope.grandTotalStandard, project.woodworkScope.grandTotalDiscounted]);
-        wwRows.push(['', '', '', '', '', 'YOU SAVE:', '', '', '', '', '', '', '', '', project.woodworkScope.savingsTotal]);
-
-        const wsWW = XLSX.utils.aoa_to_sheet(wwRows);
-        wsWW['!cols'] = [{ wch: 6 }, { wch: 20 }, { wch: 22 }, { wch: 26 }, { wch: 12 }, { wch: 24 }, { wch: 10 }, { wch: 10 }, { wch: 14 }, { wch: 18 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 18 }, { wch: 18 }];
-        XLSX.utils.book_append_sheet(wb, wsWW, 'MODULAR WORK');
-      }
-
-      // ── SHEET 2: FALSE CEILING ─────────────────────────────────────────────
+    if (project.woodworkScope || project.falseCeilingScope || project.manualWorksScope) {
+      // ── SHEET 1: FALSE CEILING ─────────────────────────────────────────────
       if (project.scopes?.falseCeiling && project.falseCeilingScope) {
         const fc = project.falseCeilingScope;
         const fcRows: any[][] = [];
@@ -155,9 +207,12 @@ export class ExportService {
         fcRows.push([`Site: ${project.client?.address || 'Hyderabad'}`, '', `Date: ${new Date().toLocaleDateString('en-IN')}`]);
         fcRows.push([]);
 
-        fcRows.push(['S.No', 'Room Name', 'Length (ft)', 'Width (ft)', 'Gross Area (sft)', 'Wastage %', 'Billable Sft (Round -1)', 'RFT (Border/Cove)', 'Adjustment (+/- sft)', 'Adjustment Reason', 'Rate (₹/sft)', 'Room Total (₹)']);
+        fcRows.push(['S.No', 'Room Name', 'Length (ft)', 'Width (ft)', 'Area', 'Wastage %', 'Billable Sft (Round -1)', 'Iterations', 'Total RFT', 'Rate (₹/sft)', 'Total Amount (₹)']);
 
+        let computedTotalRft = 0;
         fc.rooms.forEach((r, idx) => {
+          const totalRft = this.pricing.calcCeilingRoomTotalRft(r);
+          computedTotalRft += totalRft;
           fcRows.push([
             idx + 1,
             r.roomName,
@@ -167,52 +222,101 @@ export class ExportService {
             `${r.wastagePercent}%`,
             r.billableSft,
             r.rft,
-            r.manualAdjustmentSft,
-            r.adjustmentReason || '-',
+            totalRft,
             r.rate,
             r.total
           ]);
         });
+        const totalBillableRft = fc.totalBillableRft ?? Math.round(computedTotalRft * 100) / 100;
 
         fcRows.push([]);
-        fcRows.push(['', 'Rooms Total Area & Amount:', '', '', '', '', fc.totalBillableSft, '', '', '', '', fc.roomsTotal]);
+        if ((fc.discountPercent ?? 0) > 0 && fc.roomsTotalStandard !== undefined) {
+          fcRows.push(['', 'Rooms Standard Area & Amount:', '', '', '', '', fc.totalBillableSft, '', totalBillableRft, '', fc.roomsTotalStandard]);
+          fcRows.push(['', `Rooms Discount (${fc.discountPercent}%):`, '', '', '', '', '', '', '', '', -(fc.roomsTotalStandard - fc.roomsTotal)]);
+          fcRows.push(['', 'Rooms Discounted Amount:', '', '', '', '', fc.totalBillableSft, '', totalBillableRft, '', fc.roomsTotal]);
+        } else {
+          fcRows.push(['', 'Rooms Total Area & Amount:', '', '', '', '', fc.totalBillableSft, '', totalBillableRft, '', fc.roomsTotal]);
+        }
         const fcAddons = this.pricing.getVisibleCeilingAddonLines(fc);
+        const fcAutoQty = (fc.totalBillableSft || 0) + totalBillableRft;
         fcAddons.forEach(line => {
-          fcRows.push(['', `${line.label} (${this.pricing.formatAddonLineSpec(line, fc.totalBillableSft)}):`, '', '', '', '', '', '', '', '', '', line.total]);
+          fcRows.push(['', `${line.label} (${this.pricing.formatAddonLineSpec(line, fcAutoQty)}):`, '', '', '', '', '', '', '', '', line.total]);
         });
         fcRows.push([]);
-        fcRows.push(['', 'FALSE CEILING SUBTOTAL:', '', '', '', '', '', '', '', '', '', fc.subtotal]);
+        fcRows.push(['', 'FALSE CEILING SUBTOTAL:', '', '', '', '', '', '', '', '', fc.subtotal]);
         if (fc.gstPercent > 0) {
-          fcRows.push(['', `GST (${fc.gstPercent}%):`, '', '', '', '', '', '', '', '', '', fc.gstAmount]);
+          fcRows.push(['', `GST (${fc.gstPercent}%):`, '', '', '', '', '', '', '', '', fc.gstAmount]);
         }
-        fcRows.push(['', 'FALSE CEILING GRAND TOTAL:', '', '', '', '', '', '', '', '', '', fc.grandTotal]);
+        fcRows.push(['', 'FALSE CEILING GRAND TOTAL:', '', '', '', '', '', '', '', '', fc.grandTotal]);
 
         const wsFC = XLSX.utils.aoa_to_sheet(fcRows);
-        wsFC['!cols'] = [{ wch: 6 }, { wch: 22 }, { wch: 12 }, { wch: 12 }, { wch: 16 }, { wch: 12 }, { wch: 22 }, { wch: 18 }, { wch: 20 }, { wch: 24 }, { wch: 14 }, { wch: 18 }];
+        wsFC['!cols'] = [{ wch: 6 }, { wch: 22 }, { wch: 12 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 22 }, { wch: 18 }, { wch: 14 }, { wch: 14 }, { wch: 18 }];
         XLSX.utils.book_append_sheet(wb, wsFC, 'FALSE CEILING');
       }
 
-      // ── SHEET 3: ACCESSORIES ───────────────────────────────────────────────
-      if (project.scopes?.accessories && project.accessoryScope) {
-        const acc = project.accessoryScope;
-        const selectedAccItems = acc.items.filter(i => (i.quantity || 0) > 0);
-        const accRows: any[][] = [];
-        accRows.push([settings.companyName, 'MODULAR KITCHEN ACCESSORIES LIST']);
-        accRows.push([]);
-        accRows.push(['S.No', 'Item Name', 'Description', 'Unit Rate (₹)', 'Quantity', 'Amount (₹)']);
-        selectedAccItems.forEach((item, idx) => {
-          accRows.push([idx + 1, item.name, item.description, item.rate, item.quantity, item.total]);
+      // ── SHEET 2: MANUAL WORKS ──────────────────────────────────────────────
+      const hasManualWorks = project.manualWorksScope && (
+        (project.manualWorksScope.grandTotalDiscounted || 0) > 0 ||
+        project.manualWorksScope.rooms.some(r => r.groups.length > 0)
+      );
+      if (hasManualWorks && project.manualWorksScope) {
+        this.appendWorkScopeSheet(wb, XLSX, {
+          sheetName: 'MANUAL WORKS',
+          headerTitle: 'MANUAL WORKS QUOTATION',
+          baseTotalLabel: 'MANUAL WORKS BASE TOTAL:',
+          scope: project.manualWorksScope,
+          project,
+          settings,
+          includeAccessories: false,
+          includeClientNote: false,
         });
-        accRows.push([]);
-        accRows.push(['', '', '', '', 'ACCESSORIES TOTAL:', acc.total]);
-        accRows.push(['', 'Note: This total flows directly into MODULAR WORK as one "ACCESSORIES" line.']);
-
-        const wsAcc = XLSX.utils.aoa_to_sheet(accRows);
-        wsAcc['!cols'] = [{ wch: 6 }, { wch: 28 }, { wch: 45 }, { wch: 16 }, { wch: 12 }, { wch: 18 }];
-        XLSX.utils.book_append_sheet(wb, wsAcc, 'ACCESSORIES');
       }
 
-      // ── SHEET 4: SUMMARY & PAYMENT ─────────────────────────────────────────
+      // ── SHEET 3: MODULAR WOODWORK ──────────────────────────────────────────
+      if (project.woodworkScope) {
+        this.appendWorkScopeSheet(wb, XLSX, {
+          sheetName: 'MODULAR WORK',
+          headerTitle: 'MODULAR WOODWORK QUOTATION',
+          baseTotalLabel: 'WOODWORK BASE TOTAL:',
+          scope: project.woodworkScope,
+          project,
+          settings,
+          includeAccessories: false,
+          includeClientNote: true,
+        });
+      }
+
+      // ── SHEETS 4–6: ACCESSORIES / APPLIANCES / OTHERS ──────────────────────
+      if (project.scopes?.accessories && project.accessoryScope) {
+        this.appendCatalogScopeSheet(wb, XLSX, {
+          sheetName: 'ACCESSORIES',
+          headerTitle: 'ACCESSORIES LIST',
+          totalLabel: 'ACCESSORIES TOTAL:',
+          note: 'Note: This total flows directly into MODULAR WORK as one "ACCESSORIES" line.',
+          scope: project.accessoryScope,
+          settings,
+        });
+      }
+      if (project.scopes?.appliances && project.appliancesScope && project.appliancesScope.total > 0) {
+        this.appendCatalogScopeSheet(wb, XLSX, {
+          sheetName: 'APPLIANCES',
+          headerTitle: 'APPLIANCES',
+          totalLabel: 'APPLIANCES TOTAL:',
+          scope: project.appliancesScope,
+          settings,
+        });
+      }
+      if (project.scopes?.others && project.othersScope && project.othersScope.total > 0) {
+        this.appendCatalogScopeSheet(wb, XLSX, {
+          sheetName: 'OTHERS',
+          headerTitle: 'OTHER WORKS & BOUGHT-OUT ITEMS',
+          totalLabel: 'OTHERS TOTAL:',
+          scope: project.othersScope,
+          settings,
+        });
+      }
+
+      // ── SUMMARY & PAYMENT ──────────────────────────────────────────────────
       const sumRows: any[][] = [];
       sumRows.push([settings.companyName, 'PROJECT CONSOLIDATED SUMMARY']);
       sumRows.push([settings.companyTagline]);
@@ -230,14 +334,27 @@ export class ExportService {
       sumRows.push([]);
 
       sumRows.push(['SCOPE SUMMARY', 'STANDARD (₹)', 'DISCOUNTED / NET (₹)']);
-      if (project.woodworkScope) {
-        sumRows.push(['1. Modular Woodwork (with Extras & GST 18%)', project.woodworkScope.grandTotalStandard, project.woodworkScope.grandTotalDiscounted]);
-      }
       if (project.scopes?.falseCeiling && project.falseCeilingScope) {
-        sumRows.push(['2. False Ceiling Work (Total)', project.falseCeilingScope.grandTotal, project.falseCeilingScope.grandTotal]);
+        sumRows.push([
+          '1. False Ceiling Work (Total)',
+          project.falseCeilingScope.grandTotalStandard ?? project.falseCeilingScope.grandTotal,
+          project.falseCeilingScope.grandTotal
+        ]);
+      }
+      if (hasManualWorks && project.manualWorksScope) {
+        sumRows.push(['2. Manual Works (with Extras & GST)', project.manualWorksScope.grandTotalStandard, project.manualWorksScope.grandTotalDiscounted]);
+      }
+      if (project.woodworkScope) {
+        sumRows.push(['3. Modular Woodwork (with Extras & GST 18%)', project.woodworkScope.grandTotalStandard, project.woodworkScope.grandTotalDiscounted]);
       }
       if (project.scopes?.accessories && project.accessoryScope && project.accessoryScope.total > 0) {
-        sumRows.push(['3. Modular Accessories (Flowed into Woodwork)', `(Included in #1: ₹${project.accessoryScope.total})`, `(Included in #1: ₹${project.accessoryScope.total})`]);
+        sumRows.push(['4. Modular Accessories', project.accessoryScope.subtotalStandard ?? project.accessoryScope.total, project.accessoryScope.total]);
+      }
+      if (project.scopes?.appliances && project.appliancesScope && project.appliancesScope.total > 0) {
+        sumRows.push(['5. Appliances', project.appliancesScope.subtotalStandard ?? project.appliancesScope.total, project.appliancesScope.total]);
+      }
+      if (project.scopes?.others && project.othersScope && project.othersScope.total > 0) {
+        sumRows.push(['6. Others', project.othersScope.subtotalStandard ?? project.othersScope.total, project.othersScope.total]);
       }
 
       const combinedTotals = this.pricing.calcCombinedProjectTotals(project);

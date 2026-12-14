@@ -535,7 +535,7 @@ export class ProjectsPageComponent {
   }
 
   projectTotal(project: Project): number {
-    if (project.woodworkScope || project.falseCeilingScope) {
+    if (project.woodworkScope || project.falseCeilingScope || project.manualWorksScope || project.appliancesScope || project.othersScope) {
       const combined = this.pricingService.calcCombinedProjectTotals(project);
       return combined.combinedGrandTotal;
     }

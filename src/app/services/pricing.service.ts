@@ -141,7 +141,7 @@ export class PricingService {
       return `${prefix}${qty} qty @ ${rateStr}`;
     }
     if ((line.kind === 'fc_electrical_material' || line.kind === 'fc_painting') && contextBillableSft > 0) {
-      return `${prefix}${contextBillableSft} sft ceiling @ ${rateStr} / sft`;
+      return `${prefix}${contextBillableSft} (Sft + Rft) @ ${rateStr}`;
     }
     if (line.kind === 'ww_hinges') {
       if (line.note && line.note.startsWith('Hettich:')) {
@@ -163,7 +163,6 @@ export class PricingService {
       'fc_wooden_ceiling',
       'fc_wallpaper',
       'fc_walls_painting',
-      'fc_light_points',
       'fc_ac_copper_wiring',
       'fc_fire_sprinklers',
       'fc_smoke_alarms',
@@ -185,6 +184,17 @@ export class PricingService {
     return Math.round(withWastage / roundingStep) * roundingStep;
   }
 
+  calcCeilingRoomTotalRft(room: Partial<FalseCeilingRoom>): number {
+    if (room.totalRft !== undefined) {
+      return room.totalRft;
+    }
+    const rftLength = room.rftLength || 0;
+    const rftWidth = room.rftWidth || 0;
+    const iterations = room.rft || 0;
+    const manualAdjustment = room.manualAdjustmentSft || 0;
+    return Math.round((rftLength * rftWidth * iterations) * 100) / 100 + manualAdjustment;
+  }
+
   calcCeilingRoom(room: Partial<FalseCeilingRoom>, defaultRate = 65, wastage = 10, rounding = 10): FalseCeilingRoom {
     const l = room.length || 0;
     const w = room.width || 0;
@@ -194,12 +204,11 @@ export class PricingService {
       : this.calcCeilingBillableSft(l, w, wastage, rounding);
     const rftLength = room.rftLength || 0;
     const rftWidth = room.rftWidth || 0;
-    const rft = room.rft !== undefined
-      ? room.rft
-      : (rftLength > 0 || rftWidth > 0 ? 2 * (rftLength + rftWidth) : 0);
+    const iterations = room.rft || 0;
     const manualAdjustmentSft = room.manualAdjustmentSft || 0;
+    const totalRft = this.calcCeilingRoomTotalRft(room);
     const rate = room.rate || defaultRate;
-    const effectiveSft = billableSft + rft + manualAdjustmentSft;
+    const effectiveSft = billableSft + totalRft;
     const total = effectiveSft * rate;
 
     return {
@@ -212,7 +221,8 @@ export class PricingService {
       billableSft,
       rftLength,
       rftWidth,
-      rft,
+      rft: iterations,
+      totalRft,
       manualAdjustmentSft,
       adjustmentReason: room.adjustmentReason,
       rate,
@@ -233,7 +243,12 @@ export class PricingService {
       lockedHingesTotal?: number;
     }
   ): AddonLineItem {
-    const qty = Math.max(0, Number(item.qty) || 0);
+    let qty = Math.max(0, Number(item.qty) || 0);
+    const isAutoCeilingAreaLine = item.kind === 'fc_electrical_material' || item.kind === 'fc_painting';
+    const qtyOverridden = isAutoCeilingAreaLine ? Boolean(item.qtyOverridden) : item.qtyOverridden;
+    if (isAutoCeilingAreaLine && !qtyOverridden) {
+      qty = Math.max(0, Number(context?.autoArea ?? qty) || 0);
+    }
     const length = Math.max(0, Number(item.length) || 0);
     const width = Math.max(0, Number(item.width) || 0);
     const rft = Math.max(0, Number(item.rft) || 0);
@@ -248,7 +263,7 @@ export class PricingService {
     } else if (hasDimensions) {
       const count = qty > 0 ? qty : 1;
       total = Math.round(count * (length + width + rft) * rate * 100) / 100;
-    } else if (qty > 0) {
+    } else if (qty > 0 || (isAutoCeilingAreaLine && qtyOverridden)) {
       total = Math.round(qty * rate * 100) / 100;
     } else if (item.kind === 'ww_hinges') {
       if (context?.hettichHingesLocked) {
@@ -263,7 +278,7 @@ export class PricingService {
       const accTotal = context?.accessoriesTotal ?? rate;
       rate = accTotal;
       total = accTotal;
-    } else if (item.kind === 'fc_electrical_material' || item.kind === 'fc_painting') {
+    } else if (isAutoCeilingAreaLine) {
       total = Math.round((context?.autoArea ?? 0) * rate * 100) / 100;
     } else if (item.requireMeasure) {
       total = 0;
@@ -275,6 +290,7 @@ export class PricingService {
       id: item.id || `addon-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       label: item.label || 'Custom Add-on',
       qty,
+      ...(qtyOverridden !== undefined ? { qtyOverridden } : {}),
       length,
       width,
       rft,
@@ -293,64 +309,165 @@ export class PricingService {
     const floorProt = scope.floorProtection !== undefined ? scope.floorProtection : 10000;
     const transport = scope.transportation !== undefined ? scope.transportation : 3000;
     const billableSft = scope.totalBillableSft ?? (scope.rooms || []).reduce((sum, r) => sum + (r.billableSft || 0), 0);
+    const billableRft = scope.totalBillableRft ?? Math.round((scope.rooms || []).reduce((sum, r) => sum + this.calcCeilingRoomTotalRft(r), 0) * 100) / 100;
+    const autoCeilingQty = Math.round((billableSft + billableRft) * 100) / 100;
     const elecMatRate = scope.electricalMaterialRate || tierRates?.electricalMaterialRate || 23;
     const paintRate = scope.paintingRate || tierRates?.paintingRate || 28;
     const wallsSingleCoatRate = tierRates?.wallsSingleCoatRate || 24;
     const wallpaperRate = scope.wallpaperRate || tierRates?.wallpaperRate || 150;
 
     return [
-      { id: 'fc-addon-electrician', label: 'Electrician Charges', qty: 0, length: 0, width: 0, rft: 0, rate: electrician, total: electrician, requireMeasure: false, kind: 'fc_electrician', note: 'Default lump sum or Qty / Length × Width / RFT × Rate' },
-      { id: 'fc-addon-profile-lights', label: 'Profile Light Points', qty: scope.profileLightPoints || 0, length: 0, width: 0, rft: 0, rate: scope.profileLightRate || 110, total: (scope.profileLightPoints || 0) * (scope.profileLightRate || 110), requireMeasure: true, kind: 'fc_profile_lights', note: 'Pts / Length × Width / RFT × ₹/unit' },
-      { id: 'fc-addon-light-points', label: 'Light Points', qty: 0, length: 0, width: 0, rft: 0, rate: 0, total: 0, requireMeasure: false, kind: 'fc_light_points', note: 'Default amount or Qty / Length × Width / RFT × Rate' },
-      { id: 'fc-addon-elec-mat', label: 'Electrical Material', qty: 0, length: 0, width: 0, rft: 0, rate: elecMatRate, total: Math.round(billableSft * elecMatRate * 100) / 100, requireMeasure: false, kind: 'fc_electrical_material', note: 'Auto ceiling sft × rate unless entered' },
-      { id: 'fc-addon-painting', label: 'Ceiling Painting', qty: 0, length: 0, width: 0, rft: 0, rate: paintRate, total: Math.round(billableSft * paintRate * 100) / 100, requireMeasure: false, kind: 'fc_painting', note: 'Auto ceiling sft × rate unless entered' },
-      { id: 'fc-addon-walls-painting', label: 'Walls Single Coat Painting (Optional)', qty: 0, length: 0, width: 0, rft: 0, rate: wallsSingleCoatRate, total: 0, requireMeasure: true, kind: 'fc_walls_painting', note: 'Optional wall sft / Length × Width / RFT × Rate' },
-      { id: 'fc-addon-wooden', label: 'Wooden Ceiling (Optional)', qty: scope.woodenCeilingSft || 0, length: 0, width: 0, rft: 0, rate: scope.woodenCeilingRate || 1150, total: (scope.woodenCeilingSft || 0) * (scope.woodenCeilingRate || 1150), requireMeasure: true, kind: 'fc_wooden_ceiling', note: 'Optional sft / Length × Width / RFT × Rate' },
-      { id: 'fc-addon-wallpaper', label: 'Ceiling Wallpaper (Optional)', qty: scope.wallpaperSft || 0, length: 0, width: 0, rft: 0, rate: wallpaperRate, total: (scope.wallpaperSft || 0) * wallpaperRate, requireMeasure: true, kind: 'fc_wallpaper', note: 'Optional sft / Length × Width / RFT × Rate' },
-      { id: 'fc-addon-floor-prot', label: 'Floor Protection', qty: 0, length: 0, width: 0, rft: 0, rate: floorProt, total: floorProt, requireMeasure: false, kind: 'fc_floor_protection', note: 'Default lump sum or Qty / Length × Width / RFT × Rate' },
-      { id: 'fc-addon-transport', label: 'Transportation', qty: 0, length: 0, width: 0, rft: 0, rate: transport, total: transport, requireMeasure: false, kind: 'fc_transportation', note: 'Default lump sum or Qty / Length × Width / RFT × Rate' },
-      { id: 'fc-addon-ac-copper', label: 'AC Copper Wiring', qty: 0, length: 0, width: 0, rft: 0, rate: 0, total: 0, requireMeasure: false, kind: 'fc_ac_copper_wiring', note: 'Default amount or Qty / Length × Width / RFT × Rate' },
-      { id: 'fc-addon-fire-sprinklers', label: 'Fire Sprinklers', qty: 0, length: 0, width: 0, rft: 0, rate: 0, total: 0, requireMeasure: false, kind: 'fc_fire_sprinklers', note: 'Default amount or Qty / Length × Width / RFT × Rate' },
-      { id: 'fc-addon-smoke-alarms', label: 'Smoke Alarms', qty: 0, length: 0, width: 0, rft: 0, rate: 0, total: 0, requireMeasure: false, kind: 'fc_smoke_alarms', note: 'Default amount or Qty / Length × Width / RFT × Rate' },
+      { id: 'fc-addon-electrician', label: 'Electrician Charges for Each Light Points', qty: 0, length: 0, width: 0, rft: 0, rate: electrician, total: electrician, requireMeasure: false, kind: 'fc_electrician', note: 'Qty (Light Points) × Rate or Default lump sum' },
+      { id: 'fc-addon-profile-lights', label: 'Electrician Charges for Profile Lights per Each Meter', qty: scope.profileLightPoints || 0, length: 0, width: 0, rft: 0, rate: scope.profileLightRate || 110, total: (scope.profileLightPoints || 0) * (scope.profileLightRate || 110), requireMeasure: true, kind: 'fc_profile_lights', note: 'Meters (Qty) × ₹/meter' },
+      { id: 'fc-addon-elec-mat', label: 'Electrical Material', qty: autoCeilingQty, qtyOverridden: false, length: 0, width: 0, rft: 0, rate: elecMatRate, total: Math.round(autoCeilingQty * elecMatRate * 100) / 100, requireMeasure: false, kind: 'fc_electrical_material', note: 'Default Qty: Billable Sft + Billable Rft' },
+      { id: 'fc-addon-painting', label: 'Ceiling Painting', qty: autoCeilingQty, qtyOverridden: false, length: 0, width: 0, rft: 0, rate: paintRate, total: Math.round(autoCeilingQty * paintRate * 100) / 100, requireMeasure: false, kind: 'fc_painting', note: 'Default Qty: Billable Sft + Billable Rft' },
+      { id: 'fc-addon-walls-painting', label: 'Walls Single Coat Painting (Optional)', qty: 0, length: 0, width: 0, rft: 0, rate: wallsSingleCoatRate, total: 0, requireMeasure: true, kind: 'fc_walls_painting', note: 'Optional wall sft (Qty) × Rate' },
+      { id: 'fc-addon-wooden', label: 'Wooden Ceiling (Optional)', qty: scope.woodenCeilingSft || 0, length: 0, width: 0, rft: 0, rate: scope.woodenCeilingRate || 1150, total: (scope.woodenCeilingSft || 0) * (scope.woodenCeilingRate || 1150), requireMeasure: true, kind: 'fc_wooden_ceiling', note: 'Optional sft (Qty) × Rate' },
+      { id: 'fc-addon-wallpaper', label: 'Ceiling Wallpaper (Optional)', qty: scope.wallpaperSft || 0, length: 0, width: 0, rft: 0, rate: wallpaperRate, total: (scope.wallpaperSft || 0) * wallpaperRate, requireMeasure: true, kind: 'fc_wallpaper', note: 'Optional sft (Qty) × Rate' },
+      { id: 'fc-addon-floor-prot', label: 'Floor Protection', qty: 0, length: 0, width: 0, rft: 0, rate: floorProt, total: floorProt, requireMeasure: false, kind: 'fc_floor_protection', note: 'Default lump sum or Qty × Rate' },
+      { id: 'fc-addon-transport', label: 'Transportation', qty: 0, length: 0, width: 0, rft: 0, rate: transport, total: transport, requireMeasure: false, kind: 'fc_transportation', note: 'Default lump sum or Qty × Rate' },
+      { id: 'fc-addon-ac-copper', label: 'AC Copper Wiring', qty: 0, length: 0, width: 0, rft: 0, rate: 0, total: 0, requireMeasure: false, kind: 'fc_ac_copper_wiring', note: 'Default amount or Qty × Rate' },
+      { id: 'fc-addon-fire-sprinklers', label: 'Fire Sprinklers', qty: 0, length: 0, width: 0, rft: 0, rate: 0, total: 0, requireMeasure: false, kind: 'fc_fire_sprinklers', note: 'Default amount or Qty × Rate' },
+      { id: 'fc-addon-smoke-alarms', label: 'Smoke Alarms', qty: 0, length: 0, width: 0, rft: 0, rate: 0, total: 0, requireMeasure: false, kind: 'fc_smoke_alarms', note: 'Default amount or Qty × Rate' },
     ];
   }
 
-  buildDefaultWoodworkAddonLines(ex: Partial<WoodworkExtras>, effectiveAccessories: number): AddonLineItem[] {
+  migrateCeilingAddonLines(lines: AddonLineItem[]): { lines: AddonLineItem[]; changed: boolean } {
+    const labelMigrations: Partial<Record<AddonLineKind, { from: string[]; to: string; oldNotes?: string[]; newNote?: string }>> = {
+      fc_electrician: {
+        from: ['Electrician Charges'],
+        to: 'Electrician Charges for Each Light Points',
+        oldNotes: ['Default lump sum or Qty / Length × Width / RFT × Rate'],
+        newNote: 'Qty (Light Points) × Rate or Default lump sum',
+      },
+      fc_profile_lights: {
+        from: ['Profile Light Points'],
+        to: 'Electrician Charges for Profile Lights per Each Meter',
+        oldNotes: ['Pts / Length × Width / RFT × ₹/unit', 'Meters (Qty) / Length × Width / RFT × ₹/unit'],
+        newNote: 'Meters (Qty) × ₹/meter',
+      },
+    };
+    let changed = false;
+    const filtered = lines.filter(line => {
+      if (line.kind === 'fc_light_points' && line.id === 'fc-addon-light-points') {
+        changed = true;
+        return false;
+      }
+      return true;
+    });
+    const migrated = filtered.map(line => {
+      const rule = line.kind ? labelMigrations[line.kind] : undefined;
+      if (!rule) return line;
+      const nextLabel = rule.from.includes(line.label) ? rule.to : line.label;
+      const nextNote = rule.oldNotes && line.note && rule.oldNotes.includes(line.note) ? rule.newNote : line.note;
+      if (nextLabel !== line.label || nextNote !== line.note) {
+        changed = true;
+        return { ...line, label: nextLabel, note: nextNote };
+      }
+      return line;
+    });
+    return { lines: migrated, changed };
+  }
+
+  migrateWoodworkAddonLines(lines: AddonLineItem[]): { lines: AddonLineItem[]; changed: boolean } {
+    const legacyNotes: Record<string, string> = {
+      '2D/3D design fee or entered measure × Rate': '2D/3D design fee or entered Qty × Rate',
+      'Protective packaging or entered measure × Rate': 'Protective packaging or entered Qty × Rate',
+      'Transit & floor loading or entered measure × Rate': 'Transit & floor loading or entered Qty × Rate',
+      'Post-installation cleaning or entered measure × Rate': 'Post-installation cleaning or entered Qty × Rate',
+      'Qty / Length / RFT × Rate': 'Qty × Rate',
+      'RFT / Length × Rate': 'Qty × Rate',
+      'As per actuals / Default or entered measure × Rate': 'As per actuals / Default or entered Qty × Rate',
+    };
+    let changed = false;
+    const filtered = lines.filter(line => {
+      if (line.kind === 'ww_accessories' || line.id === 'ww-addon-accessories') {
+        changed = true;
+        return false;
+      }
+      return true;
+    });
+    const migrated = filtered.map(line => {
+      const length = Math.max(0, Number(line.length) || 0);
+      const width = Math.max(0, Number(line.width) || 0);
+      const rft = Math.max(0, Number(line.rft) || 0);
+      const hasDimensions = length > 0 || width > 0 || rft > 0;
+      const baseQty = Math.max(0, Number(line.qty) || 0);
+      let nextQty = baseQty;
+      if (hasDimensions) {
+        const factor = length > 0 && width > 0 ? (length * width) + rft : length + width + rft;
+        nextQty = baseQty > 0 ? Math.round(baseQty * factor * 100) / 100 : factor;
+      }
+      const nextNote = line.note && legacyNotes[line.note] ? legacyNotes[line.note] : line.note;
+      if (hasDimensions || nextNote !== line.note) {
+        changed = true;
+        return {
+          ...line,
+          qty: nextQty,
+          length: 0,
+          width: 0,
+          rft: 0,
+          note: nextNote,
+        };
+      }
+      return line;
+    });
+    return { lines: migrated, changed };
+  }
+
+  buildDefaultWoodworkAddonLines(
+    ex: Partial<WoodworkExtras>,
+    effectiveAccessories = 0,
+    includeAccessories = false
+  ): AddonLineItem[] {
     const lines: AddonLineItem[] = [];
     if ((ex.designCharges || 0) > 0) {
-      lines.push({ id: 'ww-addon-design', label: 'Design Charges', qty: 0, length: 0, rft: 0, rate: ex.designCharges || 0, total: ex.designCharges || 0, requireMeasure: false, kind: 'ww_design', note: '2D/3D design fee or entered measure × Rate' });
+      lines.push({ id: 'ww-addon-design', label: 'Design Charges', qty: 0, length: 0, rft: 0, rate: ex.designCharges || 0, total: ex.designCharges || 0, requireMeasure: false, kind: 'ww_design', note: '2D/3D design fee or entered Qty × Rate' });
     }
     lines.push({ id: 'ww-addon-hinges', label: 'Hettich Hinges (Auto)', qty: 0, length: 0, rft: 0, rate: ex.hettichHingesRate ?? 120, total: ex.hettichHingesTotal || 0, requireMeasure: false, kind: 'ww_hinges', note: 'Based on sum of hinge items area' });
     if ((ex.packing || 0) > 0) {
-      lines.push({ id: 'ww-addon-packing', label: 'Packing Charges', qty: 0, length: 0, rft: 0, rate: ex.packing || 0, total: ex.packing || 0, requireMeasure: false, kind: 'ww_packing', note: 'Protective packaging or entered measure × Rate' });
+      lines.push({ id: 'ww-addon-packing', label: 'Packing Charges', qty: 0, length: 0, rft: 0, rate: ex.packing || 0, total: ex.packing || 0, requireMeasure: false, kind: 'ww_packing', note: 'Protective packaging or entered Qty × Rate' });
     }
     if ((ex.transport || 0) > 0) {
-      lines.push({ id: 'ww-addon-transport', label: 'Transport & Handling', qty: 0, length: 0, rft: 0, rate: ex.transport || 0, total: ex.transport || 0, requireMeasure: false, kind: 'ww_transport', note: 'Transit & floor loading or entered measure × Rate' });
+      lines.push({ id: 'ww-addon-transport', label: 'Transport & Handling', qty: 0, length: 0, rft: 0, rate: ex.transport || 0, total: ex.transport || 0, requireMeasure: false, kind: 'ww_transport', note: 'Transit & floor loading or entered Qty × Rate' });
     }
     if ((ex.cleaning || 0) > 0) {
-      lines.push({ id: 'ww-addon-cleaning', label: 'Woodwork Site Cleaning', qty: 0, length: 0, rft: 0, rate: ex.cleaning || 0, total: ex.cleaning || 0, requireMeasure: false, kind: 'ww_cleaning', note: 'Post-installation cleaning or entered measure × Rate' });
+      lines.push({ id: 'ww-addon-cleaning', label: 'Woodwork Site Cleaning', qty: 0, length: 0, rft: 0, rate: ex.cleaning || 0, total: ex.cleaning || 0, requireMeasure: false, kind: 'ww_cleaning', note: 'Post-installation cleaning or entered Qty × Rate' });
     }
-    lines.push({ id: 'ww-addon-accessories', label: 'Accessories', qty: 0, length: 0, rft: 0, rate: effectiveAccessories, total: effectiveAccessories, requireMeasure: false, kind: 'ww_accessories', note: 'Flows from Accessories scope' });
-    lines.push({ id: 'ww-addon-handles', label: 'Handles', qty: ex.ephHandlesQty || 0, length: 0, rft: 0, rate: ex.ephHandlesRate || 4000, total: (ex.ephHandlesQty || 0) * (ex.ephHandlesRate || 4000), requireMeasure: true, kind: 'ww_handles', note: 'Qty / Length / RFT × Rate' });
-    lines.push({ id: 'ww-addon-stiffeners', label: 'Stiffeners', qty: ex.stiffenersQty || 0, length: 0, rft: 0, rate: ex.stiffenersRate || 1800, total: (ex.stiffenersQty || 0) * (ex.stiffenersRate || 1800), requireMeasure: true, kind: 'ww_stiffeners', note: 'Qty / Length / RFT × Rate' });
-    lines.push({ id: 'ww-addon-profile-lights', label: 'Direct Profile Lighting', qty: 0, length: 0, rft: ex.profileLightsRft || 0, rate: ex.profileLightsRate || 550, total: (ex.profileLightsRft || 0) * (ex.profileLightsRate || 550), requireMeasure: true, kind: 'ww_profile_lights', note: 'RFT / Length × Rate' });
-    lines.push({ id: 'ww-addon-indirect-profile-lights', label: 'Indirect Profile Lighting', qty: 0, length: 0, rft: ex.indirectProfileLightsRft || 0, rate: ex.indirectProfileLightsRate ?? 550, total: (ex.indirectProfileLightsRft || 0) * (ex.indirectProfileLightsRate ?? 550), requireMeasure: true, kind: 'ww_indirect_profile_lights', note: 'RFT / Length × Rate' });
-    lines.push({ id: 'ww-addon-lower-elec', label: 'Lower Electrical', qty: 0, length: 0, rft: 0, rate: ex.lowerElectrical || 0, total: ex.lowerElectrical || 0, requireMeasure: false, kind: 'ww_lower_electrical', note: 'As per actuals / Default or entered measure × Rate' });
+    if (includeAccessories) {
+      lines.push({ id: 'ww-addon-accessories', label: 'Accessories', qty: 0, length: 0, rft: 0, rate: effectiveAccessories, total: effectiveAccessories, requireMeasure: false, kind: 'ww_accessories', note: 'Flows from Accessories scope' });
+    }
+    lines.push({ id: 'ww-addon-handles', label: 'Handles', qty: ex.ephHandlesQty || 0, length: 0, rft: 0, rate: ex.ephHandlesRate || 4000, total: (ex.ephHandlesQty || 0) * (ex.ephHandlesRate || 4000), requireMeasure: true, kind: 'ww_handles', note: 'Qty × Rate' });
+    lines.push({ id: 'ww-addon-stiffeners', label: 'Stiffeners', qty: ex.stiffenersQty || 0, length: 0, rft: 0, rate: ex.stiffenersRate || 1800, total: (ex.stiffenersQty || 0) * (ex.stiffenersRate || 1800), requireMeasure: true, kind: 'ww_stiffeners', note: 'Qty × Rate' });
+    lines.push({ id: 'ww-addon-profile-lights', label: 'Direct Profile Lighting', qty: ex.profileLightsRft || 0, length: 0, rft: 0, rate: ex.profileLightsRate || 550, total: (ex.profileLightsRft || 0) * (ex.profileLightsRate || 550), requireMeasure: true, kind: 'ww_profile_lights', note: 'Qty × Rate' });
+    lines.push({ id: 'ww-addon-indirect-profile-lights', label: 'Indirect Profile Lighting', qty: ex.indirectProfileLightsRft || 0, length: 0, rft: 0, rate: ex.indirectProfileLightsRate ?? 550, total: (ex.indirectProfileLightsRft || 0) * (ex.indirectProfileLightsRate ?? 550), requireMeasure: true, kind: 'ww_indirect_profile_lights', note: 'Qty × Rate' });
+    lines.push({ id: 'ww-addon-lower-elec', label: 'Lower Electrical', qty: 0, length: 0, rft: 0, rate: ex.lowerElectrical || 0, total: ex.lowerElectrical || 0, requireMeasure: false, kind: 'ww_lower_electrical', note: 'As per actuals / Default or entered Qty × Rate' });
     return lines;
   }
 
   calcCeilingScope(scope: Partial<FalseCeilingScope>): FalseCeilingScope {
     const defaultRate = scope.ratePerSft || 65;
+    const discountPercent = Math.max(0, Math.min(5, Number(scope.discountPercent) || 0));
     const rooms = (scope.rooms || []).map(r => this.calcCeilingRoom(r, defaultRate));
     const totalBillableSft = rooms.reduce((sum, r) => sum + r.billableSft, 0);
-    const roomsTotal = rooms.reduce((sum, r) => sum + r.total, 0);
+    const totalBillableRft = Math.round(rooms.reduce((sum, r) => sum + (r.totalRft ?? 0), 0) * 100) / 100;
+    const autoCeilingQty = Math.round((totalBillableSft + totalBillableRft) * 100) / 100;
+    const roomsTotalStandard = rooms.reduce((sum, r) => sum + r.total, 0);
+    const roomsTotalDiscounted = discountPercent > 0
+      ? Math.round(roomsTotalStandard * (1 - discountPercent / 100) * 100) / 100
+      : roomsTotalStandard;
+    const roomsTotal = roomsTotalDiscounted;
 
     const rawAddonLines = Array.isArray(scope.addonLines)
       ? scope.addonLines
-      : this.buildDefaultCeilingAddonLines(scope);
-    const addonLines = rawAddonLines.map(line =>
-      this.calcAddonLineItem(line, { autoArea: totalBillableSft })
-    );
+      : this.buildDefaultCeilingAddonLines({ ...scope, totalBillableSft, totalBillableRft });
+    const addonLines = rawAddonLines.map(line => {
+      const normalizedLine: Partial<AddonLineItem> =
+        (line.kind === 'fc_electrical_material' || line.kind === 'fc_painting') && line.qtyOverridden === undefined
+          ? { ...line, qtyOverridden: (Number(line.qty) || 0) > 0 }
+          : line;
+      return this.calcAddonLineItem({ ...normalizedLine, length: 0, width: 0, rft: 0 }, { autoArea: autoCeilingQty });
+    });
 
     const findLine = (k: AddonLineKind) => addonLines.find(l => l.kind === k);
     const elecLine = findLine('fc_electrician');
@@ -385,16 +502,20 @@ export class PricingService {
     const transportation = transLine ? transLine.total : 0;
 
     const chargesSubtotal = addonLines.reduce((sum, l) => sum + l.total, 0);
-    const subtotal = roomsTotal + chargesSubtotal;
+    const subtotalStandard = roomsTotalStandard + chargesSubtotal;
+    const subtotal = roomsTotalDiscounted + chargesSubtotal;
 
     const gstPercent = scope.gstPercent || 0;
+    const gstAmountStandard = (subtotalStandard * gstPercent) / 100;
     const gstAmount = (subtotal * gstPercent) / 100;
+    const grandTotalStandard = Math.round(subtotalStandard + gstAmountStandard);
     const grandTotal = Math.round(subtotal + gstAmount);
 
     return {
       quality: scope.quality,
       rooms,
       ratePerSft: defaultRate,
+      discountPercent,
       electricianCharges,
       profileLightPoints,
       profileLightRate,
@@ -408,14 +529,20 @@ export class PricingService {
       transportation,
       gstPercent,
       totalBillableSft,
+      totalBillableRft,
+      roomsTotalStandard,
+      roomsTotalDiscounted,
       roomsTotal,
       profileLightTotal,
       electricalMaterialTotal,
       ceilingPaintingTotal,
       woodenCeilingTotal,
       wallpaperTotal,
+      subtotalStandard,
       subtotal,
+      gstAmountStandard,
       gstAmount,
+      grandTotalStandard,
       grandTotal,
       version: scope.version || 'v1',
       extendedAddonsSeeded: true,
@@ -425,27 +552,27 @@ export class PricingService {
 
   // ── LA ITALIYA MODULAR WOODWORK ENGINE ───────────────────────────────────────
 
-  calcWoodworkLineItem(item: Partial<WoodworkLineItem>, defaultDiscount = 25): WoodworkLineItem {
+  calcWoodworkLineItem(item: Partial<WoodworkLineItem>, defaultDiscount = 0): WoodworkLineItem {
     const w = item.width || 0;
     const h = item.height || 0;
     const deduction = item.deduction || 0;
     const area = item.unitType === 'nos' || item.unitType === 'set' ? (h || 1) : Math.max(0, (w * h) - deduction);
     const baseRate = item.baseRate || 0;
-    
-    // Net rate: default = baseRate * (1 - discount%), rounded to ₹10, or override
+    const safeDiscount = Math.max(0, Math.min(100, Number(defaultDiscount) || 0));
+    const standardPrice = area * baseRate;
+
+    // Net rate: exact percentage discount on baseRate (no ₹10 rounding), or manual override
     const netRate = item.rateOverride !== undefined
       ? item.rateOverride
-      : (item.netRate !== undefined && item.netRate > 0
-          ? item.netRate
-          : Math.round((baseRate * (1 - defaultDiscount / 100)) / 10) * 10);
+      : (safeDiscount > 0
+          ? Math.round(baseRate * (1 - safeDiscount / 100) * 100) / 100
+          : baseRate);
 
-    const standardPrice = item.standardPrice !== undefined && item.standardPrice > 0
-      ? item.standardPrice
-      : area * baseRate;
-
-    const discountedPrice = item.discountedPrice !== undefined && item.discountedPrice > 0
-      ? item.discountedPrice
-      : area * netRate;
+    const discountedPrice = item.rateOverride !== undefined
+      ? area * item.rateOverride
+      : (safeDiscount > 0
+          ? Math.round(standardPrice * (1 - safeDiscount / 100) * 100) / 100
+          : standardPrice);
 
     return {
       id: item.id || `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -468,8 +595,8 @@ export class PricingService {
     };
   }
 
-  calcWoodworkUnitGroup(group: Partial<WoodworkUnitGroup>, defaultDiscount = 25): WoodworkUnitGroup {
-    const groupDiscount = group.discountPercent ?? defaultDiscount;
+  calcWoodworkUnitGroup(group: Partial<WoodworkUnitGroup>, defaultDiscount = 0): WoodworkUnitGroup {
+    const groupDiscount = Math.max(0, Math.min(100, Number(group.discountPercent ?? defaultDiscount) || 0));
     const items = (group.items || []).map(i => this.calcWoodworkLineItem(i, groupDiscount));
     const subtotalStandard = items.reduce((sum, i) => sum + i.standardPrice, 0);
     const subtotalDiscounted = items.reduce((sum, i) => sum + i.discountedPrice, 0);
@@ -478,13 +605,13 @@ export class PricingService {
       id: group.id || `grp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name: group.name || 'Unit Group',
       items,
-      discountPercent: group.discountPercent,
+      discountPercent: groupDiscount,
       subtotalStandard,
       subtotalDiscounted,
     };
   }
 
-  calcWoodworkRoom(room: Partial<WoodworkRoom>, defaultDiscount = 25): WoodworkRoom {
+  calcWoodworkRoom(room: Partial<WoodworkRoom>, defaultDiscount = 0): WoodworkRoom {
     const groups = (room.groups || []).map(g => this.calcWoodworkUnitGroup(g, defaultDiscount));
     const subtotalStandard = groups.reduce((sum, g) => sum + g.subtotalStandard, 0);
     const subtotalDiscounted = groups.reduce((sum, g) => sum + g.subtotalDiscounted, 0);
@@ -500,16 +627,19 @@ export class PricingService {
 
   calcWoodworkScope(
     scope: Partial<WoodworkScope>,
-    accessoriesTotal?: number
+    accessoriesTotal?: number,
+    options?: { includeAccessories?: boolean; defaultGroupDiscount?: number }
   ): WoodworkScope {
-    const discountPercent = scope.discountPercent !== undefined ? scope.discountPercent : 25;
+    const includeAccessories = options?.includeAccessories ?? false;
+    const defaultGroupDiscount = options?.defaultGroupDiscount ?? 0;
+    const discountPercent = scope.discountPercent !== undefined ? scope.discountPercent : 0;
     const gstPercent = scope.gstPercent !== undefined ? scope.gstPercent : 18;
 
-    const rooms = (scope.rooms || []).map(r => this.calcWoodworkRoom(r, discountPercent));
+    const rooms = (scope.rooms || []).map(r => this.calcWoodworkRoom(r, defaultGroupDiscount));
     const subtotalStandard = rooms.reduce((sum, r) => sum + r.subtotalStandard, 0);
     const subtotalDiscounted = rooms.reduce((sum, r) => sum + r.subtotalDiscounted, 0);
 
-    // Sum area of all hinge-bearing items, splitting Hettich (₹120/sft) and Frame & Shutter Salice (₹160/sft)
+    // Sum area of all hinge-bearing items, splitting Hettich (₹120/sft) and Salice (₹160/sft)
     let hingeBearingArea = 0;
     let hettichHingeArea = 0;
     let saliceHingeArea = 0;
@@ -518,9 +648,7 @@ export class PricingService {
         for (const item of group.items) {
           if (item.hinges) {
             hingeBearingArea += item.area;
-            const isSalice =
-              isFrameAndShutterProduct(item.product) &&
-              (item.hingeBrand === 'Salice' || getEffectiveHingeBrand(item) === 'Salice' || isSaliceRateEnding(item.baseRate));
+            const isSalice = getEffectiveHingeBrand(item) === 'Salice';
             if (isSalice) {
               saliceHingeArea += item.area;
             } else {
@@ -552,7 +680,9 @@ export class PricingService {
       profileLightsRate: 550,
     };
 
-    const effectiveAccessories = accessoriesTotal !== undefined ? accessoriesTotal : (ex.accessoriesTotal || 0);
+    const effectiveAccessories = includeAccessories
+      ? (accessoriesTotal !== undefined ? accessoriesTotal : (ex.accessoriesTotal || 0))
+      : 0;
     const hettichRate = ex.hettichHingesRate || HINGE_HARDWARE_RATES.Hettich.sftHingeRate;
     const saliceRate = ex.saliceHingesRate || HINGE_HARDWARE_RATES.Salice.sftHingeRate;
     const saliceTotal = Math.round(saliceHingeArea * saliceRate * 100) / 100;
@@ -564,21 +694,29 @@ export class PricingService {
       ? ex.addonLines
       : this.buildDefaultWoodworkAddonLines(
           { ...ex, hettichHingesTotal: initialHingesTotal },
-          effectiveAccessories
+          effectiveAccessories,
+          includeAccessories
         );
 
     const rawAddonLines = baseAddonLines.map(line => {
       if (line.kind !== 'ww_hinges') return line;
       if (saliceHingeArea > 0 && !ex.hettichHingesLocked) {
-        const hAmt = Math.round(hettichHingeArea * hettichRate);
         const sAmt = Math.round(saliceHingeArea * saliceRate);
+        if (hettichHingeArea === 0) {
+          return {
+            ...line,
+            label: 'Salice Hinges (Auto)',
+            note: `Salice: ${saliceHingeArea.toFixed(2)} sft × ₹${saliceRate} (₹${sAmt.toLocaleString('en-IN')})`,
+          };
+        }
+        const hAmt = Math.round(hettichHingeArea * hettichRate);
         return {
           ...line,
           label: 'Hinges (Hettich & Salice Auto)',
           note: `Hettich: ${hettichHingeArea.toFixed(2)} sft × ₹${hettichRate} (₹${hAmt.toLocaleString('en-IN')}) + Salice: ${saliceHingeArea.toFixed(2)} sft × ₹${saliceRate} (₹${sAmt.toLocaleString('en-IN')})`,
         };
       }
-      if (line.label === 'Hinges (Hettich & Salice Auto)' || (line.note && line.note.startsWith('Hettich:'))) {
+      if (line.label === 'Hinges (Hettich & Salice Auto)' || line.label === 'Salice Hinges (Auto)' || (line.note && (line.note.startsWith('Hettich:') || line.note.startsWith('Salice:')))) {
         return {
           ...line,
           label: 'Hettich Hinges (Auto)',
@@ -588,7 +726,7 @@ export class PricingService {
       return line;
     });
 
-    const addonLines = rawAddonLines.map(line =>
+    const addonLines = this.migrateWoodworkAddonLines(rawAddonLines).lines.map(line =>
       this.calcAddonLineItem(line, {
         hingeArea: hingeBearingArea,
         hettichHingeArea,
@@ -630,9 +768,9 @@ export class PricingService {
       stiffenersQty: stiffenersLine?.qty ?? 0,
       stiffenersRate: stiffenersLine?.rate ?? (ex.stiffenersRate || 1800),
       lowerElectrical: findLine('ww_lower_electrical')?.total ?? 0,
-      profileLightsRft: lightsLine?.rft ?? 0,
+      profileLightsRft: lightsLine?.qty ?? 0,
       profileLightsRate: lightsLine?.rate ?? (ex.profileLightsRate || 550),
-      indirectProfileLightsRft: indirectLightsLine?.rft ?? 0,
+      indirectProfileLightsRft: indirectLightsLine?.qty ?? 0,
       indirectProfileLightsRate: indirectLightsLine?.rate ?? (ex.indirectProfileLightsRate ?? 550),
       indirectProfileLightsSeeded: true,
       addonLines,
@@ -673,38 +811,65 @@ export class PricingService {
       ...i,
       total: (i.quantity || 0) * (i.rate || 0)
     }));
-    const total = items.reduce((sum, i) => sum + i.total, 0);
-    return { items, total };
+    const subtotalStandard = items.reduce((sum, i) => sum + i.total, 0);
+    const discountPercent = Math.max(0, Math.min(100, Number(scope.discountPercent) || 0));
+    const total = discountPercent > 0
+      ? Math.round(subtotalStandard * (1 - discountPercent / 100) * 100) / 100
+      : subtotalStandard;
+    return { items, discountPercent, subtotalStandard, total };
   }
 
   // ── COMBINED PROJECT TOTALS ─────────────────────────────────────────────────
 
   calcCombinedProjectTotals(project: Project): {
     falseCeilingTotal: number;
+    manualWorksStandardTotal: number;
+    manualWorksDiscountedTotal: number;
     woodworkStandardTotal: number;
     woodworkDiscountedTotal: number;
     accessoriesTotal: number;
+    appliancesTotal: number;
+    othersTotal: number;
     combinedGrandTotal: number;
     combinedStandardTotal: number;
     savingsAmount: number;
   } {
+    const fcStd = project.scopes?.falseCeiling
+      ? (project.falseCeilingScope?.grandTotalStandard ?? project.falseCeilingScope?.grandTotal ?? 0)
+      : 0;
     const fc = project.scopes?.falseCeiling ? (project.falseCeilingScope?.grandTotal || 0) : 0;
+    const mwIncluded = project.scopes?.manualWorks ?? true;
+    const mwStd = mwIncluded ? (project.manualWorksScope?.grandTotalStandard || 0) : 0;
+    const mwDisc = mwIncluded ? (project.manualWorksScope?.grandTotalDiscounted || 0) : 0;
     const wwStd = (project.scopes?.woodwork ?? true) ? (project.woodworkScope?.grandTotalStandard || 0) : 0;
     const wwDisc = (project.scopes?.woodwork ?? true) ? (project.woodworkScope?.grandTotalDiscounted || 0) : 0;
+    const accStd = project.scopes?.accessories
+      ? (project.accessoryScope?.subtotalStandard ?? project.accessoryScope?.total ?? 0)
+      : 0;
     const acc = project.scopes?.accessories ? (project.accessoryScope?.total || 0) : 0;
+    const appStd = project.scopes?.appliances
+      ? (project.appliancesScope?.subtotalStandard ?? project.appliancesScope?.total ?? 0)
+      : 0;
+    const app = project.scopes?.appliances ? (project.appliancesScope?.total || 0) : 0;
+    const othStd = project.scopes?.others
+      ? (project.othersScope?.subtotalStandard ?? project.othersScope?.total ?? 0)
+      : 0;
+    const oth = project.scopes?.others ? (project.othersScope?.total || 0) : 0;
 
-    // Notice: in the demo spreadsheet, False Ceiling is either quoted alongside or in the combined total
-    const combinedGrandTotal = fc + wwDisc;
-
-    const combinedStandardTotal = fc + wwStd;
-
+    // Manual Works, Modular Woodwork, Accessories, Appliances & Others roll into combined totals independently
+    const combinedGrandTotal = fc + mwDisc + wwDisc + acc + app + oth;
+    const combinedStandardTotal = fcStd + mwStd + wwStd + accStd + appStd + othStd;
     const savingsAmount = combinedStandardTotal - combinedGrandTotal;
 
     return {
       falseCeilingTotal: fc,
+      manualWorksStandardTotal: mwStd,
+      manualWorksDiscountedTotal: mwDisc,
       woodworkStandardTotal: wwStd,
       woodworkDiscountedTotal: wwDisc,
       accessoriesTotal: acc,
+      appliancesTotal: app,
+      othersTotal: oth,
       combinedGrandTotal,
       combinedStandardTotal,
       savingsAmount,

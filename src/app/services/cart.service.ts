@@ -1,9 +1,8 @@
 import { Injectable, signal, computed, effect } from '@angular/core';
 import { CartItem, CartState, CustomerDetails, PromoResult } from '../models';
-import settingsData from '../data/settings.json';
 
 const STORAGE_KEY = 'iq_cart_v1';
-const DEFAULT_DISCOUNT_PERCENT = settingsData.defaultDiscountPercent ?? 25;
+const DEFAULT_DISCOUNT_PERCENT = 0;
 
 const DEFAULT_CUSTOMER: CustomerDetails = {
   name: '', phone: '', email: '', address: '', city: '', projectName: ''

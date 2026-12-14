@@ -5,7 +5,6 @@ import { RouterLink } from '@angular/router';
 import { IconComponent } from '../../shared/icon.component';
 import { SettingsService } from '../../services/settings.service';
 import { ProjectService } from '../../services/project.service';
-import { CartService } from '../../services/cart.service';
 import { PaymentMilestone, QualityFinishRate, Settings } from '../../models';
 import { QUALITY_TIERS, STANDARD_PAYMENT_SCHEDULE } from '../../data/rateCard';
 
@@ -169,15 +168,10 @@ type SettingsTab = 'company' | 'products' | 'payments' | 'terms';
       <div class="bg-white rounded-xl shadow-card p-6 mb-6">
         <p class="text-sm font-semibold text-stone-500 uppercase tracking-wide mb-4">Quotation Settings</p>
 
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label class="label">GST % (Modular)</label>
             <input class="input-field" type="number" [(ngModel)]="form.gstPercent" min="0" max="100" />
-          </div>
-          <div>
-            <label class="label">Default Discount %</label>
-            <input class="input-field" type="number" [(ngModel)]="form.defaultDiscountPercent" min="0" max="100" />
-            <p class="text-[11px] text-stone-400 mt-1">Applies across all spaces &amp; selected products when saved.</p>
           </div>
           <div>
             <label class="label">Quotation Validity (days)</label>
@@ -470,7 +464,6 @@ type SettingsTab = 'company' | 'products' | 'payments' | 'terms';
 export class SettingsPageComponent implements OnInit {
   private settingsService = inject(SettingsService);
   private projectService = inject(ProjectService);
-  private cartService = inject(CartService);
 
   saved = signal(false);
   logoPreview = signal<string | null>(null);
@@ -626,9 +619,6 @@ export class SettingsPageComponent implements OnInit {
     if (this.logoPreview()) {
       this.form.companyLogo = this.logoPreview()!;
     }
-    const rawDiscount = Number(this.form.defaultDiscountPercent);
-    const cleanedDiscount = Math.max(0, Math.min(100, Number.isFinite(rawDiscount) ? rawDiscount : 25));
-    this.form.defaultDiscountPercent = cleanedDiscount;
     const cleanedTerms = this.termItems.map(t => t.text.trim()).filter(Boolean);
     this.form.termsAndConditions = cleanedTerms;
     this.form.customQualityTiers = [...new Set((this.form.customQualityTiers ?? []).map(name => name.trim()).filter(Boolean))];
@@ -650,9 +640,7 @@ export class SettingsPageComponent implements OnInit {
           notes: milestone.notes?.trim() || undefined,
         };
       });
-    this.settingsService.updateSettings({ ...this.form, defaultDiscountPercent: cleanedDiscount, termsAndConditions: cleanedTerms });
-    this.projectService.applyGlobalDiscountToAllProjects(cleanedDiscount);
-    this.cartService.setManualDiscountPercent(cleanedDiscount);
+    this.settingsService.updateSettings({ ...this.form, termsAndConditions: cleanedTerms });
     this.saved.set(true);
     setTimeout(() => this.saved.set(false), 2500);
   }
@@ -660,9 +648,6 @@ export class SettingsPageComponent implements OnInit {
   resetSettings(): void {
     this.settingsService.resetToDefaults();
     this.syncFromSettings();
-    const defaultPct = this.form.defaultDiscountPercent ?? 25;
-    this.projectService.applyGlobalDiscountToAllProjects(defaultPct);
-    this.cartService.setManualDiscountPercent(defaultPct);
   }
 
   removeLogo(event: Event): void {

@@ -32,13 +32,14 @@ export class SettingsService {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return;
-      const data: Partial<Settings> = JSON.parse(raw);
+      const data: Partial<Settings> & { defaultDiscountPercent?: number } = JSON.parse(raw);
       if (data && typeof data === 'object') {
-        if (data.companyName === 'InteriorCraft Studio' || !data.bankName) {
+        const { defaultDiscountPercent: _legacyDiscount, ...cleanedData } = data;
+        if (cleanedData.companyName === 'InteriorCraft Studio' || !cleanedData.bankName) {
           // Upgrade legacy settings to LA ITALIYA
-          this._settings.update(s => ({ ...s, ...(settingsData as Settings), ...data, companyName: 'LA ITALIYA', bankName: (settingsData as any).bankName, accountNumber: (settingsData as any).accountNumber, ifscCode: (settingsData as any).ifscCode, branch: (settingsData as any).branch, companyGST: (settingsData as any).companyGST }));
+          this._settings.update(s => ({ ...s, ...(settingsData as Settings), ...cleanedData, companyName: 'LA ITALIYA', bankName: (settingsData as any).bankName, accountNumber: (settingsData as any).accountNumber, ifscCode: (settingsData as any).ifscCode, branch: (settingsData as any).branch, companyGST: (settingsData as any).companyGST }));
         } else {
-          this._settings.update(s => ({ ...s, ...data }));
+          this._settings.update(s => ({ ...s, ...cleanedData }));
         }
       }
     } catch { /* corrupt storage — start fresh */ }

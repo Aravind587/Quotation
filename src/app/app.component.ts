@@ -1,6 +1,8 @@
-import { Component } from '@angular/core';
+import { Component, OnDestroy, OnInit, PLATFORM_ID, inject } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
 import { RouterOutlet } from '@angular/router';
 import { NavbarComponent } from './components/navbar/navbar.component';
+import { installGlobalNumberInputBehavior } from './shared/global-number-inputs';
 
 @Component({
   selector: 'app-root',
@@ -13,4 +15,17 @@ import { NavbarComponent } from './components/navbar/navbar.component';
     </main>
   `,
 })
-export class AppComponent {}
+export class AppComponent implements OnInit, OnDestroy {
+  private platformId = inject(PLATFORM_ID);
+  private teardownNumberInputs?: () => void;
+
+  ngOnInit(): void {
+    if (isPlatformBrowser(this.platformId)) {
+      this.teardownNumberInputs = installGlobalNumberInputBehavior();
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.teardownNumberInputs?.();
+  }
+}

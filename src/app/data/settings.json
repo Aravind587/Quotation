@@ -13,7 +13,6 @@
   "currencySymbol": "₹",
   "currencyCode": "INR",
   "gstPercent": 18,
-  "defaultDiscountPercent": 25,
   "wastagePercent": 10,
   "roundingStep": 10,
   "installationCharge": 0,

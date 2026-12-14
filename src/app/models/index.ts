@@ -73,7 +73,6 @@ export interface Settings {
   currencySymbol: string;
   currencyCode: string;
   gstPercent: number;
-  defaultDiscountPercent: number;
   wastagePercent?: number;
   roundingStep?: number;
   installationCharge: number;
@@ -192,7 +191,16 @@ export interface Room {
 }
 
 export type ProjectStatus = 'Draft' | 'Sent' | 'Approved';
+export type QuotationPdfTheme = 'LEFT' | 'CENTER' | 'RIGHT' | 'EXECUTIVE';
 export type ProjectTier = string;
+export type BuilderScopeTab =
+  | 'FALSE_CEILING'
+  | 'MANUAL_WORKS'
+  | 'MODULAR'
+  | 'ACCESSORIES'
+  | 'APPLIANCES'
+  | 'OTHERS'
+  | 'SUMMARY';
 
 export interface Project {
   id: string;
@@ -206,19 +214,26 @@ export interface Project {
   propertyType?: string;
   carpetArea?: number;
 
-  // LA ITALIYA 3-Scope System
-  activeScope?: 'MODULAR' | 'FALSE_CEILING' | 'ACCESSORIES' | 'SUMMARY';
+  // LA ITALIYA Multi-Scope System
+  activeScope?: BuilderScopeTab;
   scopes?: {
     falseCeiling: boolean;
+    manualWorks?: boolean;
     woodwork: boolean;
     accessories: boolean;
+    appliances?: boolean;
+    others?: boolean;
   };
   falseCeilingScope?: FalseCeilingScope;
+  manualWorksScope?: WoodworkScope;
   woodworkScope?: WoodworkScope;
   accessoryScope?: AccessoryScope;
+  appliancesScope?: AccessoryScope;
+  othersScope?: AccessoryScope;
   paymentSchedule?: PaymentMilestone[];
   validUntil?: string;
   versionSuffix?: string;
+  pdfTheme?: QuotationPdfTheme;
 }
 
 // ── LA ITALIYA 3-Scope Quotation Models ───────────────────────────────────────
@@ -293,6 +308,7 @@ export interface AddonLineItem {
   id: string;
   label: string;
   qty: number;
+  qtyOverridden?: boolean;
   length: number;
   width?: number;
   rft: number;
@@ -360,6 +376,7 @@ export interface FalseCeilingRoom {
   rftLength?: number;
   rftWidth?: number;
   rft: number;
+  totalRft?: number;
   manualAdjustmentSft: number;
   adjustmentReason?: string;
   rate: number;
@@ -370,6 +387,7 @@ export interface FalseCeilingScope {
   quality?: ProjectTier;
   rooms: FalseCeilingRoom[];
   ratePerSft: number;
+  discountPercent?: number;
   electricianCharges: number;
   profileLightPoints: number;
   profileLightRate: number;
@@ -383,14 +401,20 @@ export interface FalseCeilingScope {
   transportation: number;
   gstPercent: number;
   totalBillableSft: number;
+  totalBillableRft?: number;
+  roomsTotalStandard?: number;
+  roomsTotalDiscounted?: number;
   roomsTotal: number;
   profileLightTotal: number;
   electricalMaterialTotal: number;
   ceilingPaintingTotal: number;
   woodenCeilingTotal: number;
   wallpaperTotal: number;
+  subtotalStandard?: number;
   subtotal: number;
+  gstAmountStandard?: number;
   gstAmount: number;
+  grandTotalStandard?: number;
   grandTotal: number;
   version?: 'v1' | 'v2';
   extendedAddonsSeeded?: boolean;
@@ -400,6 +424,8 @@ export interface FalseCeilingScope {
 export interface AccessoryItem {
   id: string;
   name: string;
+  brand?: string;
+  model?: string;
   description: string;
   rate: number;
   quantity: number;
@@ -409,6 +435,8 @@ export interface AccessoryItem {
 
 export interface AccessoryScope {
   items: AccessoryItem[];
+  discountPercent?: number;
+  subtotalStandard?: number;
   total: number;
 }
 

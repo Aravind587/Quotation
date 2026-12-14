@@ -7,7 +7,9 @@ import {
 } from '../models';
 import {
   createDemoQuotation, createEmptyFalseCeilingScope, createEmptyAccessoryScope,
-  createEmptyWoodworkExtras, STANDARD_PAYMENT_SCHEDULE
+  createEmptyAppliancesScope, createEmptyOthersScope, createEmptyWoodworkScope,
+  createEmptyWoodworkExtras, STANDARD_PAYMENT_SCHEDULE, DEFAULT_FALSE_CEILING_ROOMS,
+  DEFAULT_CATALOG_BRAND_MODELS
 } from '../data/rateCard';
 
 const STORAGE_KEY = 'iq_projects_v1';
@@ -53,7 +55,14 @@ export class ProjectService {
       propertyType?: string;
       carpetArea?: number;
       roomNames?: string[];
-      scopes?: { woodwork?: boolean; falseCeiling?: boolean; accessories?: boolean };
+      scopes?: {
+        woodwork?: boolean;
+        manualWorks?: boolean;
+        falseCeiling?: boolean;
+        accessories?: boolean;
+        appliances?: boolean;
+        others?: boolean;
+      };
     }
   ): Project {
     const roomList = options?.roomNames && options.roomNames.length > 0
@@ -61,8 +70,11 @@ export class ProjectService {
       : DEFAULT_ROOM_NAMES;
 
     const includeWoodwork = options?.scopes?.woodwork ?? true;
-    const includeFalseCeiling = options?.scopes?.falseCeiling ?? false;
+    const includeManualWorks = options?.scopes?.manualWorks ?? true;
+    const includeFalseCeiling = options?.scopes?.falseCeiling ?? true;
     const includeAccessories = options?.scopes?.accessories ?? false;
+    const includeAppliances = options?.scopes?.appliances ?? false;
+    const includeOthers = options?.scopes?.others ?? false;
 
     const rooms: Room[] = roomList.map(roomName => ({
       id: genId(),
@@ -79,34 +91,16 @@ export class ProjectService {
     validUntilDate.setDate(today.getDate() + 30);
     const validUntil = validUntilDate.toISOString().split('T')[0];
 
-    // False ceiling, accessories, and woodwork extras start empty / ₹0 by default on new projects
-    const falseCeilingScope = createEmptyFalseCeilingScope(includeFalseCeiling ? roomList : [], tier);
+    // False ceiling starts with default rooms at 0 length/width; accessories, appliances, others, and extras start at ₹0
+    const falseCeilingScope = createEmptyFalseCeilingScope(
+      includeFalseCeiling ? DEFAULT_FALSE_CEILING_ROOMS : [],
+      tier
+    );
+    const manualWorksScope = createEmptyWoodworkScope(roomList, tier, 'mw-rm');
     const accessoryScope = createEmptyAccessoryScope();
-    const wwExtras = createEmptyWoodworkExtras(tier);
-    const wwExtrasTotal = 0;
-
-    const woodworkScope: WoodworkScope = {
-      rooms: roomList.map((rn, idx) => ({
-        id: `ww-rm-${idx}`,
-        name: rn,
-        subtotalStandard: 0,
-        subtotalDiscounted: 0,
-        groups: []
-      })),
-      extras: wwExtras,
-      discountPercent: this.settingsService.settings().defaultDiscountPercent ?? 25,
-      gstPercent: 18,
-      subtotalStandard: 0,
-      subtotalDiscounted: 0,
-      extrasTotal: wwExtrasTotal,
-      totalStandard: wwExtrasTotal,
-      totalDiscounted: wwExtrasTotal,
-      gstStandard: wwExtrasTotal * 0.18,
-      gstDiscounted: wwExtrasTotal * 0.18,
-      grandTotalStandard: Math.round(wwExtrasTotal * 1.18),
-      grandTotalDiscounted: Math.round(wwExtrasTotal * 1.18),
-      savingsTotal: 0,
-    };
+    const appliancesScope = createEmptyAppliancesScope();
+    const othersScope = createEmptyOthersScope();
+    const woodworkScope = createEmptyWoodworkScope(roomList, tier, 'ww-rm');
 
     const defaultPaymentSchedule = this.settingsService.settings().defaultPaymentSchedule;
     const paymentSchedule: PaymentMilestone[] = (defaultPaymentSchedule?.length
@@ -130,15 +124,21 @@ export class ProjectService {
       versionSuffix: '-R1',
       propertyType: options?.propertyType || '3 BHK Apartment',
       carpetArea: options?.carpetArea || 1500,
-      activeScope: 'MODULAR',
+      activeScope: 'FALSE_CEILING',
       scopes: {
         falseCeiling: includeFalseCeiling,
+        manualWorks: includeManualWorks,
         woodwork: includeWoodwork,
         accessories: includeAccessories,
+        appliances: includeAppliances,
+        others: includeOthers,
       },
       falseCeilingScope,
+      manualWorksScope,
       woodworkScope,
       accessoryScope,
+      appliancesScope,
+      othersScope,
       paymentSchedule,
     };
 
@@ -244,55 +244,129 @@ export class ProjectService {
     this.updateProject(projectId, { rooms });
   }
 
-  applyGlobalDiscountToAllProjects(discountPct: number): void {
-    const safePct = Math.max(0, Math.min(100, Number.isFinite(Number(discountPct)) ? Number(discountPct) : 25));
-    this._projects.update(list =>
-      list.map(project => this._applyDiscountToProject(project, safePct, true))
+  private migrateWorkScopeDiscounts(
+    scope: WoodworkScope,
+    project: Project,
+    accTotal: number,
+    includeAccessories: boolean,
+    defaultGroupDiscount = 0
+  ): WoodworkScope | null {
+    const hasUnmigratedGroups = scope.rooms.some(rm => rm.groups.some(g => g.discountPercent === undefined));
+    const addonsMigration = scope.extras?.addonLines
+      ? this.pricingService.migrateWoodworkAddonLines(scope.extras.addonLines)
+      : null;
+    if (!hasUnmigratedGroups && !addonsMigration?.changed) return null;
+
+    const updatedRooms = scope.rooms.map(rm => ({
+      ...rm,
+      groups: rm.groups.map(grp => {
+        if (grp.discountPercent !== undefined) return grp;
+        return {
+          ...grp,
+          discountPercent: defaultGroupDiscount,
+          items: grp.items.map(item => ({
+            ...item,
+            rateOverride: project.id === 'demo-la-italiya-01' ? undefined : item.rateOverride,
+          })),
+        };
+      }),
+    }));
+    return this.pricingService.calcWoodworkScope(
+      {
+        ...scope,
+        discountPercent: scope.discountPercent ?? 0,
+        rooms: updatedRooms,
+        ...(addonsMigration ? { extras: { ...scope.extras, addonLines: addonsMigration.lines } } : {}),
+      },
+      accTotal,
+      { includeAccessories, defaultGroupDiscount }
     );
   }
 
-  private _applyDiscountToProject(project: Project, discountPct: number, forceRecalc = false): Project {
-    const ww = project.woodworkScope;
-    if (!ww) return project;
-    const hasGroupOverrides = ww.rooms.some(rm => rm.groups.some(g => g.discountPercent !== undefined));
-    const scopeDiffers = (ww.discountPercent ?? 25) !== discountPct;
-    if (!forceRecalc && !hasGroupOverrides && !scopeDiffers) {
-      return project;
+  private _migrateProjectDiscounts(project: Project): Project {
+    let nextProject = project;
+    const accTotal = project.scopes?.accessories ? (project.accessoryScope?.total || 0) : 0;
+
+    if (project.woodworkScope) {
+      const migratedWW = this.migrateWorkScopeDiscounts(project.woodworkScope, project, 0, false, 25);
+      if (migratedWW) {
+        nextProject = { ...nextProject, woodworkScope: migratedWW };
+      }
     }
 
-    const updatedRooms = ww.rooms.map(rm => ({
-      ...rm,
-      groups: rm.groups.map(grp => ({
-        ...grp,
-        discountPercent: undefined,
-        items: grp.items.map(item => {
-          const netRate = Math.round(((item.baseRate || 0) * (1 - discountPct / 100)) / 10) * 10;
-          return {
-            ...item,
-            netRate,
-            rateOverride: undefined,
-            discountedPrice: item.area * netRate,
-          };
-        }),
-      })),
-    }));
+    if (project.manualWorksScope) {
+      const migratedMW = this.migrateWorkScopeDiscounts(project.manualWorksScope, project, 0, false, 25);
+      if (migratedMW) {
+        nextProject = { ...nextProject, manualWorksScope: migratedMW };
+      }
+    }
 
-    const accTotal = project.scopes?.accessories ? (project.accessoryScope?.total || 0) : 0;
-    const recalculated = this.pricingService.calcWoodworkScope(
-      { ...ww, discountPercent: discountPct, rooms: updatedRooms },
-      accTotal
-    );
-    return { ...project, woodworkScope: recalculated };
+    const fc = nextProject.falseCeilingScope;
+    if (fc) {
+      const migrated = fc.addonLines ? this.pricingService.migrateCeilingAddonLines(fc.addonLines) : null;
+      const needsRoomTotalRftMigration = fc.rooms.some(r => r.totalRft === undefined) || fc.totalBillableRft === undefined;
+      const exceedsMaxCeilingDiscount = (fc.discountPercent ?? 0) > 5;
+      if (fc.discountPercent === undefined || fc.roomsTotalStandard === undefined || needsRoomTotalRftMigration || exceedsMaxCeilingDiscount || migrated?.changed) {
+        const recalculatedFC = this.pricingService.calcCeilingScope({
+          ...fc,
+          discountPercent: fc.discountPercent ?? 0,
+          ...(migrated ? { addonLines: migrated.lines } : {}),
+        });
+        nextProject = { ...nextProject, falseCeilingScope: recalculatedFC };
+      }
+    }
+
+    const roomNames = nextProject.woodworkScope?.rooms.map(r => r.name) || (nextProject.rooms || []).map(r => r.name) || DEFAULT_ROOM_NAMES;
+    if (!nextProject.manualWorksScope) {
+      nextProject = {
+        ...nextProject,
+        manualWorksScope: createEmptyWoodworkScope(roomNames, nextProject.tier || 'Standard', 'mw-rm'),
+      };
+    }
+    if (!nextProject.appliancesScope) {
+      nextProject = {
+        ...nextProject,
+        appliancesScope: createEmptyAppliancesScope(),
+      };
+    }
+    if (!nextProject.othersScope) {
+      nextProject = {
+        ...nextProject,
+        othersScope: createEmptyOthersScope(),
+      };
+    }
+
+    for (const key of ['accessoryScope', 'appliancesScope', 'othersScope'] as const) {
+      const scope = nextProject[key];
+      if (!scope) continue;
+      let needsCatalogUpdate = scope.discountPercent === undefined || scope.subtotalStandard === undefined;
+      const updatedItems = (scope.items || []).map(item => {
+        const defaults = DEFAULT_CATALOG_BRAND_MODELS[item.id];
+        if (!defaults || (item.brand !== undefined && item.model !== undefined)) return item;
+        needsCatalogUpdate = true;
+        return {
+          ...item,
+          brand: item.brand ?? defaults.brand,
+          model: item.model ?? defaults.model,
+        };
+      });
+      if (needsCatalogUpdate) {
+        nextProject = {
+          ...nextProject,
+          [key]: this.pricingService.calcAccessoriesScope({ ...scope, items: updatedItems }),
+        };
+      }
+    }
+
+    return nextProject;
   }
 
   private _loadFromStorage(): void {
-    const settingPct = this.settingsService.settings().defaultDiscountPercent ?? 25;
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) {
         // Auto-seed demo quotation on initial start
-        const demo = this._applyDiscountToProject(createDemoQuotation(), settingPct);
-        this._projects.set([demo]);
+        this._projects.set([createDemoQuotation()]);
         return;
       }
       const data: Project[] = JSON.parse(raw);
@@ -300,14 +374,12 @@ export class ProjectService {
         // Ensure demo quotation is always available or present
         const hasDemo = data.some(p => p.id === 'demo-la-italiya-01');
         const list = hasDemo ? data : [createDemoQuotation(), ...data];
-        this._projects.set(list.map(p => this._applyDiscountToProject(p, settingPct)));
+        this._projects.set(list.map(p => this._migrateProjectDiscounts(p)));
       } else {
-        const demo = this._applyDiscountToProject(createDemoQuotation(), settingPct);
-        this._projects.set([demo]);
+        this._projects.set([createDemoQuotation()]);
       }
     } catch {
-      const demo = this._applyDiscountToProject(createDemoQuotation(), settingPct);
-      this._projects.set([demo]);
+      this._projects.set([createDemoQuotation()]);
     }
   }
 }

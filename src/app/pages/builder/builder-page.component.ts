@@ -1079,7 +1079,7 @@ import {
                         <button (click)="openEditCatalogItemModal(item)"
                                 class="text-stone-300 hover:text-blue-500 p-1 transition-colors"
                                 title="Edit item">
-                          <app-icon name="Pencil" [size]="13" />
+                          <app-icon name="Edit2" [size]="13" />
                         </button>
                         <button (click)="deleteCatalogItem(idx)"
                                 class="text-stone-300 hover:text-red-600 p-1 transition-colors"

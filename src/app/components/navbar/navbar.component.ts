@@ -284,13 +284,19 @@ export class NavbarComponent {
     let tax = 0;
     let grandTotal = 0;
 
-    if (project.woodworkScope || project.falseCeilingScope) {
+    if (project.woodworkScope || project.falseCeilingScope || project.manualWorksScope) {
       const combined = this.pricingService.calcCombinedProjectTotals(project);
       const wwIncluded = project.scopes?.woodwork ?? true;
+      const mwIncluded = project.scopes?.manualWorks ?? true;
       const wwPreTax = wwIncluded ? (project.woodworkScope?.totalDiscounted || 0) : 0;
+      const mwPreTax = mwIncluded ? (project.manualWorksScope?.totalDiscounted || 0) : 0;
       const fcTotal = project.scopes?.falseCeiling ? (project.falseCeilingScope?.grandTotal || 0) : 0;
-      subtotal = wwPreTax + fcTotal;
-      tax = wwIncluded ? (project.woodworkScope?.gstDiscounted || 0) : 0;
+      const appTotal = project.scopes?.appliances ? (project.appliancesScope?.total || 0) : 0;
+      const othTotal = project.scopes?.others ? (project.othersScope?.total || 0) : 0;
+      subtotal = wwPreTax + mwPreTax + fcTotal + appTotal + othTotal;
+      tax =
+        (wwIncluded ? (project.woodworkScope?.gstDiscounted || 0) : 0) +
+        (mwIncluded ? (project.manualWorksScope?.gstDiscounted || 0) : 0);
       grandTotal = combined.combinedGrandTotal;
     } else {
       subtotal = project.rooms.reduce((projectTotal, room) => {
