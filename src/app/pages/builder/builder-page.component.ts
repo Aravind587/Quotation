@@ -550,6 +550,11 @@ import {
                                 @if (item.remarks) {
                                   <span class="text-[10px] text-amber-700 block truncate">{{ item.remarks }}</span>
                                 }
+                                <input type="text"
+                                       [(ngModel)]="item.description"
+                                       (blur)="onWoodworkChanged()"
+                                       placeholder="Description (optional)"
+                                       class="mt-1 w-full text-[10px] text-stone-500 bg-transparent border-0 border-b border-dashed border-stone-200 focus:outline-none focus:border-amber-400 placeholder-stone-300 truncate" />
                               </td>
                               <td class="py-2.5 px-1.5">
                                 <select [ngModel]="getItemQuality(item)"

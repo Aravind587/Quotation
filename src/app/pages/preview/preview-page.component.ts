@@ -28,6 +28,7 @@ import addonsData from '../../data/addons.json';
       .mb-10 { page-break-inside: avoid; }
     }
     .scope-hdr { position: relative; }
+    .no-print-break { page-break-inside: avoid !important; }
   `],
   template: `
     <div class="px-4 py-6 min-h-screen" style="background:#f5f0e8">
@@ -402,6 +403,7 @@ import addonsData from '../../data/addons.json';
                       <th class="py-2.5 px-3">Product Description</th>
                       <th class="py-2.5 px-2">Quality</th>
                       <th class="py-2.5 px-3">External Finish</th>
+                      <th class="py-2.5 px-3 w-32">Description</th>
                       <th class="py-2.5 px-2 text-center w-14">Width (ft)</th>
                       <th class="py-2.5 px-2 text-center w-14">Height (ft)</th>
                       <th class="py-2.5 px-3 text-right w-24">Total (₹)</th>
@@ -412,7 +414,7 @@ import addonsData from '../../data/addons.json';
                     @for (room of ws.rooms; track room.id) {
                       @if (room.subtotalDiscounted > 0) {
                         <tr [class]="themeStyles().roomRowClass">
-                          <td colspan="6" class="py-2 px-3 font-bold uppercase text-[11px] tracking-wider">
+                          <td colspan="7" class="py-2 px-3 font-bold uppercase text-[11px] tracking-wider">
                             <span>{{ room.name }}</span>
                           </td>
                           <td class="py-2 px-3 text-right opacity-75 font-semibold">{{ formatCurrency(room.subtotalStandard) }}</td>
@@ -423,7 +425,7 @@ import addonsData from '../../data/addons.json';
                           @if (group.subtotalDiscounted > 0) {
                             <tr [class]="themeStyles().groupRowClass">
                               <td class="py-2 px-3"></td>
-                              <td colspan="5" class="py-2 px-3 font-bold text-[12px]">
+                              <td colspan="6" class="py-2 px-3 font-bold text-[12px]">
                                 {{ group.name }}
                                 @if ((group.discountPercent ?? 0) > 0) {
                                   <span class="ml-1.5 text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">{{ group.discountPercent }}% off</span>
@@ -444,6 +446,7 @@ import addonsData from '../../data/addons.json';
                               </td>
                               <td class="py-2 px-2 text-stone-600 text-[11px] font-medium">{{ item.quality || project()?.tier || 'Standard' }}</td>
                               <td class="py-2 px-3 text-stone-600">{{ item.finish }}</td>
+                              <td class="py-2 px-3 text-stone-500 text-[10px] italic">{{ item.description || item.remarks || '' }}</td>
                               <td class="py-2 px-2 text-center text-stone-600">{{ item.width }}</td>
                               <td class="py-2 px-2 text-center text-stone-600">{{ item.height }}</td>
                               <td class="py-2 px-3 text-right text-stone-500">{{ formatCurrency(item.standardPrice) }}</td>
@@ -453,7 +456,7 @@ import addonsData from '../../data/addons.json';
                         }
                         <!-- Group Subtotal Row -->
                         <tr class="border-t-2 border-stone-300 bg-stone-100">
-                          <td colspan="6" class="py-2 px-3 text-right text-[11px] font-extrabold text-stone-800 uppercase tracking-wide">{{ group.name }} Subtotal</td>
+                          <td colspan="7" class="py-2 px-3 text-right text-[11px] font-extrabold text-stone-800 uppercase tracking-wide">{{ group.name }} Subtotal</td>
                           <td class="py-2 px-3 text-right text-[11px] text-stone-400 line-through font-semibold">{{ formatCurrency(group.subtotalStandard) }}</td>
                           <td class="py-2 px-3 text-right text-[12px] font-extrabold text-stone-900">{{ formatCurrency(group.subtotalDiscounted) }}</td>
                         </tr>
@@ -463,7 +466,7 @@ import addonsData from '../../data/addons.json';
                     } <!-- end @for room -->
                     <!-- Base Subtotal Row (inside table, after all rooms) -->
                     <tr class="bg-stone-800 text-white">
-                      <td colspan="6" class="py-3 px-3 font-extrabold uppercase text-[11px] tracking-wider">{{ baseLabel }}</td>
+                      <td colspan="7" class="py-3 px-3 font-extrabold uppercase text-[11px] tracking-wider">{{ baseLabel }}</td>
                       <td class="py-3 px-3 text-right text-[11px] opacity-60 font-semibold line-through">{{ formatCurrency(ws.subtotalStandard) }}</td>
                       <td class="py-3 px-3 text-right font-extrabold text-sm text-amber-300">{{ formatCurrency(ws.subtotalDiscounted) }}</td>
                     </tr>
@@ -591,6 +594,34 @@ import addonsData from '../../data/addons.json';
         <!-- Decorative rule separating header from scope sections -->
         <div class="my-6 border-t-2 border-stone-800"></div>
 
+        @if ((previewFilter() === 'ALL' || previewFilter() === 'CEILING') && project()?.scopes?.falseCeiling) {
+          <div class="no-print-break relative w-full bg-white overflow-hidden mb-0 print-page-break" style="height:420px; page-break-after: always; page-break-before: always;">
+            <!-- Red semi-circle left -->
+            <div class="absolute top-0 left-0 h-full" style="width:50%; overflow:hidden;">
+              <div class="absolute flex items-center" style="width:600px; height:600px; background:#9b1515; border-radius:50%; top:50%; left:-200px; transform:translateY(-50%);">
+                <span style="margin-left:210px; color:white; font-size:26px; font-weight:900; text-transform:uppercase; letter-spacing:3px; line-height:1.3; max-width:200px; word-break:break-word;">FALSE CEILING</span>
+              </div>
+            </div>
+            <!-- Right: illustration -->
+            <div class="absolute top-0 right-0 h-full flex items-center justify-center" style="width:55%;">
+              <svg viewBox="0 0 300 220" width="300" height="220" fill="none" stroke="#333" stroke-width="1.5">
+                <rect x="20" y="20" width="260" height="180" rx="2"/>
+                <line x1="20" y1="80" x2="280" y2="80"/>
+                <line x1="20" y1="140" x2="280" y2="140"/>
+                <line x1="85" y1="20" x2="85" y2="200"/>
+                <line x1="150" y1="20" x2="150" y2="200"/>
+                <line x1="215" y1="20" x2="215" y2="200"/>
+                <circle cx="85" cy="80" r="8"/><circle cx="150" cy="80" r="8"/><circle cx="215" cy="80" r="8"/>
+                <circle cx="85" cy="140" r="8"/><circle cx="150" cy="140" r="8"/><circle cx="215" cy="140" r="8"/>
+                <circle cx="150" cy="110" r="20"/>
+                <line x1="150" y1="20" x2="150" y2="90"/>
+                <line x1="130" y1="110" x2="110" y2="130"/><line x1="170" y1="110" x2="190" y2="130"/>
+                <line x1="150" y1="130" x2="150" y2="150"/>
+              </svg>
+            </div>
+          </div>
+        }
+
         <!-- ============================================================== -->
         <!-- 1. FALSE CEILING SECTION                                       -->
         <!-- ============================================================== -->
@@ -699,6 +730,31 @@ import addonsData from '../../data/addons.json';
           }
         }
 
+        @if ((previewFilter() === 'ALL' || previewFilter() === 'MANUAL_WORKS') && hasManualWorksContent()) {
+          <div class="no-print-break relative w-full bg-white overflow-hidden mb-0 print-page-break" style="height:420px; page-break-after: always; page-break-before: always;">
+            <div class="absolute top-0 left-0 h-full" style="width:50%; overflow:hidden;">
+              <div class="absolute flex items-center" style="width:600px; height:600px; background:#9b1515; border-radius:50%; top:50%; left:-200px; transform:translateY(-50%);">
+                <span style="margin-left:210px; color:white; font-size:26px; font-weight:900; text-transform:uppercase; letter-spacing:3px; line-height:1.3; max-width:200px; word-break:break-word;">MANUAL WORKS</span>
+              </div>
+            </div>
+            <div class="absolute top-0 right-0 h-full flex items-center justify-center" style="width:55%;">
+              <svg viewBox="0 0 300 220" width="300" height="220" fill="none" stroke="#333" stroke-width="1.5">
+                <rect x="20" y="100" width="260" height="15" rx="2"/>
+                <rect x="30" y="115" width="12" height="80"/><rect x="258" y="115" width="12" height="80"/>
+                <rect x="40" y="60" width="120" height="40" rx="2"/>
+                <line x1="60" y1="60" x2="60" y2="100"/><line x1="80" y1="60" x2="80" y2="100"/>
+                <line x1="100" y1="60" x2="100" y2="100"/><line x1="120" y1="60" x2="120" y2="100"/>
+                <line x1="140" y1="60" x2="140" y2="100"/>
+                <rect x="190" y="55" width="40" height="18" rx="3"/>
+                <line x1="210" y1="73" x2="210" y2="100"/>
+                <line x1="195" y1="30" x2="260" y2="30"/>
+                <polyline points="195,30 198,38 203,30 208,38 213,30 218,38 223,30 228,38 233,30 238,38 243,30 248,38 253,30 258,38 260,30"/>
+                <rect x="185" y="22" width="18" height="12" rx="2"/>
+              </svg>
+            </div>
+          </div>
+        }
+
         <!-- ============================================================== -->
         <!-- 2. MANUAL WORKS SECTION                                        -->
         <!-- ============================================================== -->
@@ -712,6 +768,35 @@ import addonsData from '../../data/addons.json';
             grandLabel: 'MANUAL WORKS GRAND TOTAL:',
             savingsLabel: 'YOU SAVE ON MANUAL WORKS:'
           }" />
+        }
+
+        @if (previewFilter() === 'ALL' || previewFilter() === 'MODULAR') {
+          <div class="no-print-break relative w-full bg-white overflow-hidden mb-0 print-page-break" style="height:420px; page-break-after: always; page-break-before: always;">
+            <div class="absolute top-0 left-0 h-full" style="width:50%; overflow:hidden;">
+              <div class="absolute flex items-center" style="width:600px; height:600px; background:#9b1515; border-radius:50%; top:50%; left:-200px; transform:translateY(-50%);">
+                <span style="margin-left:210px; color:white; font-size:26px; font-weight:900; text-transform:uppercase; letter-spacing:3px; line-height:1.3; max-width:200px; word-break:break-word;">MODULAR WOODWORK</span>
+              </div>
+            </div>
+            <div class="absolute top-0 right-0 h-full flex items-center justify-center" style="width:55%;">
+              <svg viewBox="0 0 300 220" width="300" height="220" fill="none" stroke="#333" stroke-width="1.5">
+                <line x1="10" y1="195" x2="290" y2="195"/>
+                <rect x="10" y="130" width="60" height="65"/><line x1="40" y1="130" x2="40" y2="195"/>
+                <rect x="70" y="130" width="60" height="65"/><line x1="100" y1="130" x2="100" y2="195"/>
+                <rect x="130" y="130" width="70" height="65"/><line x1="165" y1="130" x2="165" y2="195"/>
+                <rect x="200" y="130" width="90" height="65"/><line x1="245" y1="130" x2="245" y2="195"/>
+                <rect x="10" y="124" width="280" height="8"/>
+                <line x1="30" y1="160" x2="30" y2="170"/><line x1="90" y1="160" x2="90" y2="170"/>
+                <line x1="150" y1="160" x2="150" y2="170"/><line x1="220" y1="160" x2="220" y2="170"/>
+                <rect x="10" y="40" width="55" height="70"/><line x1="37" y1="40" x2="37" y2="110"/>
+                <rect x="70" y="40" width="55" height="70"/><line x1="97" y1="40" x2="97" y2="110"/>
+                <rect x="200" y="40" width="90" height="70"/><line x1="245" y1="40" x2="245" y2="110"/>
+                <line x1="27" y1="72" x2="27" y2="80"/><line x1="87" y1="72" x2="87" y2="80"/>
+                <line x1="220" y1="72" x2="220" y2="80"/>
+                <rect x="10" y="10" width="55" height="25"/><rect x="70" y="10" width="55" height="25"/>
+                <rect x="200" y="10" width="90" height="25"/>
+              </svg>
+            </div>
+          </div>
         }
 
         <!-- ============================================================== -->
@@ -729,6 +814,38 @@ import addonsData from '../../data/addons.json';
           }" />
         }
 
+        @if ((previewFilter() === 'ALL' || previewFilter() === 'ACCESSORIES') && project()?.scopes?.accessories && hasSelectedAccessories()) {
+          <div class="no-print-break relative w-full bg-white overflow-hidden mb-0 print-page-break" style="height:420px; page-break-after: always; page-break-before: always;">
+            <div class="absolute top-0 left-0 h-full" style="width:50%; overflow:hidden;">
+              <div class="absolute flex items-center" style="width:600px; height:600px; background:#9b1515; border-radius:50%; top:50%; left:-200px; transform:translateY(-50%);">
+                <span style="margin-left:210px; color:white; font-size:26px; font-weight:900; text-transform:uppercase; letter-spacing:3px; line-height:1.3; max-width:200px; word-break:break-word;">ACCESSORIES</span>
+              </div>
+            </div>
+            <div class="absolute top-0 right-0 h-full flex items-center justify-center" style="width:55%;">
+              <svg viewBox="0 0 300 220" width="300" height="220" fill="none" stroke="#333" stroke-width="1.5">
+                <rect x="30" y="20" width="180" height="180" rx="2"/>
+                <rect x="40" y="30" width="160" height="40" rx="1"/>
+                <line x1="40" y1="50" x2="200" y2="50"/>
+                <circle cx="120" cy="50" r="6"/>
+                <line x1="60" y1="38" x2="60" y2="62"/><line x1="80" y1="38" x2="80" y2="62"/>
+                <line x1="100" y1="38" x2="100" y2="62"/><line x1="120" y1="38" x2="120" y2="62"/>
+                <rect x="40" y="80" width="160" height="40" rx="1"/>
+                <line x1="40" y1="100" x2="200" y2="100"/>
+                <circle cx="120" cy="100" r="6"/>
+                <rect x="40" y="130" width="160" height="40" rx="1"/>
+                <line x1="40" y1="150" x2="200" y2="150"/>
+                <circle cx="120" cy="150" r="6"/>
+                <circle cx="240" cy="60" r="22"/>
+                <circle cx="240" cy="60" r="12"/>
+                <line x1="240" y1="38" x2="240" y2="82"/>
+                <line x1="218" y1="60" x2="262" y2="60"/>
+                <rect x="215" y="100" width="50" height="25" rx="3"/>
+                <line x1="225" y1="110" x2="255" y2="110"/><line x1="225" y1="118" x2="245" y2="118"/>
+              </svg>
+            </div>
+          </div>
+        }
+
         <!-- ============================================================== -->
         <!-- 4. ACCESSORIES SECTION                                         -->
         <!-- ============================================================== -->
@@ -744,6 +861,34 @@ import addonsData from '../../data/addons.json';
           }" />
         }
 
+        @if ((previewFilter() === 'ALL' || previewFilter() === 'APPLIANCES') && project()?.scopes?.appliances && hasSelectedAppliances()) {
+          <div class="no-print-break relative w-full bg-white overflow-hidden mb-0 print-page-break" style="height:420px; page-break-after: always; page-break-before: always;">
+            <div class="absolute top-0 left-0 h-full" style="width:50%; overflow:hidden;">
+              <div class="absolute flex items-center" style="width:600px; height:600px; background:#9b1515; border-radius:50%; top:50%; left:-200px; transform:translateY(-50%);">
+                <span style="margin-left:210px; color:white; font-size:26px; font-weight:900; text-transform:uppercase; letter-spacing:3px; line-height:1.3; max-width:200px; word-break:break-word;">APPLIANCES</span>
+              </div>
+            </div>
+            <div class="absolute top-0 right-0 h-full flex items-center justify-center" style="width:55%;">
+              <svg viewBox="0 0 300 220" width="300" height="220" fill="none" stroke="#333" stroke-width="1.5">
+                <polyline points="80,10 100,60 200,60 220,10"/>
+                <line x1="80" y1="10" x2="220" y2="10"/>
+                <rect x="120" y="10" width="60" height="12" rx="1"/>
+                <line x1="100" y1="60" x2="100" y2="80"/><line x1="200" y1="60" x2="200" y2="80"/>
+                <rect x="100" y="60" width="100" height="20"/>
+                <rect x="60" y="90" width="180" height="10" rx="1"/>
+                <ellipse cx="100" cy="130" rx="25" ry="12"/><ellipse cx="100" cy="130" rx="15" ry="7"/>
+                <ellipse cx="160" cy="130" rx="30" ry="14"/><ellipse cx="160" cy="130" rx="18" ry="8"/>
+                <ellipse cx="230" cy="118" rx="18" ry="9"/><ellipse cx="230" cy="118" rx="10" ry="5"/>
+                <ellipse cx="230" cy="148" rx="18" ry="9"/><ellipse cx="230" cy="148" rx="10" ry="5"/>
+                <rect x="60" y="155" width="100" height="55" rx="2"/>
+                <rect x="70" y="162" width="80" height="40" rx="1"/>
+                <line x1="70" y1="182" x2="150" y2="182"/>
+                <circle cx="80" cy="175" r="4"/><circle cx="140" cy="175" r="4"/>
+              </svg>
+            </div>
+          </div>
+        }
+
         <!-- ============================================================== -->
         <!-- 5. APPLIANCES SECTION                                          -->
         <!-- ============================================================== -->
@@ -757,6 +902,36 @@ import addonsData from '../../data/addons.json';
             scopeStandardTotal: appliancesScope()!.subtotalStandard ?? appliancesScope()!.total,
             note: ''
           }" />
+        }
+
+        @if ((previewFilter() === 'ALL' || previewFilter() === 'OTHERS') && project()?.scopes?.others && hasSelectedOthers()) {
+          <div class="no-print-break relative w-full bg-white overflow-hidden mb-0 print-page-break" style="height:420px; page-break-after: always; page-break-before: always;">
+            <div class="absolute top-0 left-0 h-full" style="width:50%; overflow:hidden;">
+              <div class="absolute flex items-center" style="width:600px; height:600px; background:#9b1515; border-radius:50%; top:50%; left:-200px; transform:translateY(-50%);">
+                <span style="margin-left:210px; color:white; font-size:26px; font-weight:900; text-transform:uppercase; letter-spacing:3px; line-height:1.3; max-width:200px; word-break:break-word;">OTHERS</span>
+              </div>
+            </div>
+            <div class="absolute top-0 right-0 h-full flex items-center justify-center" style="width:55%;">
+              <svg viewBox="0 0 300 220" width="300" height="220" fill="none" stroke="#333" stroke-width="1.5">
+                <rect x="10" y="80" width="170" height="12" rx="1"/>
+                <rect x="10" y="92" width="170" height="90"/>
+                <rect x="30" y="92" width="80" height="55" rx="3"/>
+                <ellipse cx="70" cy="119" rx="15" ry="8"/>
+                <line x1="70" y1="80" x2="70" y2="60"/><line x1="70" y1="60" x2="90" y2="60"/>
+                <circle cx="90" cy="60" r="5"/>
+                <line x1="60" y1="60" x2="80" y2="60"/>
+                <rect x="200" y="10" width="8" height="200"/>
+                <rect x="200" y="10" width="90" height="8"/>
+                <circle cx="260" cy="40" r="20"/>
+                <line x1="260" y1="18" x2="260" y2="10"/>
+                <circle cx="253" cy="33" r="2"/><circle cx="260" cy="33" r="2"/><circle cx="267" cy="33" r="2"/>
+                <circle cx="253" cy="40" r="2"/><circle cx="260" cy="40" r="2"/><circle cx="267" cy="40" r="2"/>
+                <circle cx="253" cy="47" r="2"/><circle cx="260" cy="47" r="2"/><circle cx="267" cy="47" r="2"/>
+                <rect x="10" y="10" width="170" height="60" rx="2"/>
+                <line x1="30" y1="10" x2="30" y2="70"/><line x1="160" y1="10" x2="160" y2="70"/>
+              </svg>
+            </div>
+          </div>
         }
 
         <!-- ============================================================== -->

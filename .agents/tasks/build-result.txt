@@ -1,22 +1,6 @@
-BUILD STATUS: SUCCESS
-Date: 2026-12-14 23:59:26
+BUILD SUCCESS
+Date: 2026-12-18 00:10:26
 Configuration: production
 Output: D:\Projects\Quotation\dist\quotation-ng
-
-Changes applied:
-- Print CSS: added -webkit-print-color-adjust, print-color-adjust, color-adjust: exact to force backgrounds in PDF
-- Added page-break rules: thead display:table-header-group, tr page-break-inside:avoid, mb-10 page-break-inside:avoid
-- Updated print-page-break to use page-break-before instead of after
-- docShellClass (EXECUTIVE): removed rounded-2xl, shadow-card, border for cleaner print
-- sectionHeaderClass (LEFT/default): changed from border-only to bg-stone-800 dark band with white text
-- sectionHeaderClass (CENTER): changed from border-only to bg-amber-900 dark band with white text
-- sectionHeaderClass (RIGHT): changed from border-only to bg-slate-800 dark band with white text
-- sectionTitleClass: updated to text-white for LEFT/CENTER/RIGHT
-- tableHeadClass (LEFT/default): changed from bg-stone-100/light to bg-stone-800 dark with white text
-- roomRowClass (LEFT/default): changed to bg-stone-100 with border-t-2 for stronger contrast
-- groupRowClass (LEFT/default): changed to bg-amber-50 for visible print
-- subtotalBarClass (LEFT/default): changed to bg-stone-800 dark with white text
-- subTableTitleClass (LEFT/default): changed to bg-stone-700 dark with white text
-- Added decorative border-t-2 border-stone-800 divider between client info and scope sections
-
-Warnings: 18 pre-existing CommonJS dependency warnings from canvg/jspdf (not new, not related to changes)
+Warnings: pre-existing third-party CommonJS warnings from canvg/jspdf (no new errors)
+Changes: Added description field to WoodworkLineItem model, pricing service, builder UI, preview table, and Excel export

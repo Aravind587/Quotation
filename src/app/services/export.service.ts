@@ -34,6 +34,7 @@ export class ExportService {
 
     rows.push([
       'S.No', 'Room / Space', 'Unit Group', 'Product Description', 'Quality', 'External Finish',
+      'Description',
       'Width (ft)', 'Height (ft)', 'Deduction (sft)', 'Billable Area (sft)',
       'Standard Rate (₹)', 'Net Rate (₹)', 'Hinges Applied', 'Standard Price (₹)', 'Discounted Price (₹)'
     ]);
@@ -52,6 +53,7 @@ export class ExportService {
             item.product,
             item.quality || project.tier || 'Standard',
             item.finish,
+            item.description || item.remarks || '',
             item.width,
             item.height,
             item.deduction,

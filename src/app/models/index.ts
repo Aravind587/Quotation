@@ -257,6 +257,7 @@ export interface WoodworkLineItem {
   hingeBrand?: HingeBrand;
   rateOverride?: number;
   remarks?: string;
+  description?: string;
   unitType?: 'sft' | 'rft' | 'nos' | 'set';
 }
 

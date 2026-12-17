@@ -591,6 +591,7 @@ export class PricingService {
       hingeBrand: item.hingeBrand,
       rateOverride: item.rateOverride,
       remarks: item.remarks,
+      description: item.description,
       unitType: item.unitType || 'sft',
     };
   }
