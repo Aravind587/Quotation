@@ -144,12 +144,9 @@ Or connect your Git repo and set:
 Add a `netlify.toml` for SPA routing (already included).
 
 ### GitHub Pages
-```bash
-npm install -g gh-pages
-# In package.json add: "homepage": "https://<username>.github.io/<repo>"
-npm run build
-npx gh-pages -d dist
-```
+Pushing to the `AngularMigration` branch automatically builds the Angular app and publishes it to `gh-pages`.
+
+Live site: https://aravind587.github.io/Quotation/
 
 ---
 

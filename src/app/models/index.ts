@@ -380,6 +380,7 @@ export interface FalseCeilingRoom {
   totalRft?: number;
   manualAdjustmentSft: number;
   adjustmentReason?: string;
+  description?: string;
   rate: number;
   total: number;
 }

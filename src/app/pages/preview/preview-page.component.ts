@@ -6,7 +6,8 @@ import { ProjectService } from '../../services/project.service';
 import { SettingsService } from '../../services/settings.service';
 import { PricingService } from '../../services/pricing.service';
 import { ExportService } from '../../services/export.service';
-import { Project, Product, QualityTier, Addon, AddonLineItem, QuotationPdfTheme } from '../../models';
+import { Project, Product, QualityTier, Addon, AddonLineItem, QuotationPdfTheme, WoodworkLineItem } from '../../models';
+import { getWoodworkItemDescription } from '../../data/rateCard';
 import productsData from '../../data/products.json';
 import qualityTiersData from '../../data/qualityTiers.json';
 import addonsData from '../../data/addons.json';
@@ -17,15 +18,25 @@ import addonsData from '../../data/addons.json';
   imports: [CommonModule, RouterLink, IconComponent],
   styles: [`
     @media print {
+      @page { size: A4 landscape; margin: 10mm; }
+      @page scope-cover { size: A4 landscape; margin: 0; }
       * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; color-adjust: exact !important; }
-      body { background: white !important; font-size: 11px !important; }
+      body { margin: 0 !important; background: white !important; font-size: 11px !important; }
       .no-print { display: none !important; }
-      .print-page-break { page-break-before: always !important; }
+      .px-4.py-6.min-h-screen { padding: 0 !important; min-height: 0 !important; }
       #quotation-printable { box-shadow: none !important; border: none !important; padding: 0 !important; width: 100% !important; max-width: 100% !important; margin: 0 !important; border-radius: 0 !important; }
+      .pdf-document-header { display: none !important; }
+      .pdf-section-divider { display: none !important; }
+      #quotation-printable .overflow-x-auto { overflow: visible !important; }
+      .pdf-scope-start { page: scope-cover; page-break-before: always !important; page-break-after: always !important; break-before: page !important; break-after: page !important; width: 100% !important; height: 210mm !important; display: block !important; position: relative !important; overflow: hidden !important; }
+      .pdf-cover-overlay { position: absolute !important; inset: 0 !important; z-index: 2 !important; width: 100% !important; height: 100% !important; padding: 32px !important; background: rgba(0,0,0,0.45) !important; }
+      .pdf-cover-image { position: absolute !important; inset: 0 !important; z-index: 1 !important; width: 100% !important; height: 100% !important; padding: 0 !important; }
+      .pdf-cover-image-element { display: block !important; width: 100% !important; height: 100% !important; max-width: none !important; max-height: none !important; object-fit: cover !important; }
+      .pdf-cover-title { font-size: 48px !important; letter-spacing: 4px !important; text-shadow: 0 2px 12px rgba(0,0,0,0.6); }
       table { page-break-inside: auto; width: 100%; }
       tr { page-break-inside: avoid; page-break-after: auto; }
       thead { display: table-header-group; }
-      .mb-10 { page-break-inside: avoid; }
+      .mb-10 { page-break-inside: auto !important; break-inside: auto !important; }
     }
     .scope-hdr { position: relative; }
     .no-print-break { page-break-inside: avoid !important; }
@@ -221,7 +232,35 @@ import addonsData from '../../data/addons.json';
       <!-- QUOTATION DOCUMENT -->
       <div id="quotation-printable" [class]="themeStyles().docShellClass">
 
+        <div class="no-print-break pdf-scope-start pdf-document-cover w-full" style="height:520px; display:block; overflow:hidden; background:linear-gradient(135deg,#1c1917,#44403c);">
+          <div class="pdf-cover-overlay" style="position:relative; width:100%; background:linear-gradient(135deg,#1c1917,#44403c); color:white; display:flex; flex-direction:column; align-items:flex-start; justify-content:center; padding:48px;">
+            <img src="assets/data/Logo-1.jpeg" alt="LA ITALIYA" style="position:absolute; top:40px; right:48px; width:420px; max-height:116px; object-fit:contain;" />
+            <p class="pdf-cover-title" style="width:100%; color:white; font-size:26px; font-weight:900; line-height:1.15; letter-spacing:1px; margin:0 0 12px;">Quotation for {{ project()?.client?.name || 'Valued Client' }}</p>
+            <p style="width:68%; color:#e7e5e4; font-size:12px; margin:0 0 22px;">{{ settings().companyTagline }}</p>
+            <div style="width:100%; border-top:1px solid rgba(255,255,255,.3); padding-top:16px; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px;">
+              <div style="padding:16px; border-radius:10px; background:rgba(255,255,255,.04);">
+                <p style="color:#fcd34d; font-size:10px; font-weight:800; letter-spacing:1.5px; margin:0 0 10px;">CLIENT DETAILS</p>
+                <p style="color:white; font-size:14px; font-weight:700; margin:0 0 5px;">{{ project()?.client?.name || 'Valued Client' }}</p>
+                <p style="color:#e7e5e4; font-size:11px; margin:0 0 4px;">Phone: {{ project()?.client?.phone || '—' }}</p>
+                <p style="color:#e7e5e4; font-size:11px; margin:0 0 4px; overflow-wrap:anywhere;">Email: {{ project()?.client?.email || '—' }}</p>
+                <p style="color:#e7e5e4; font-size:11px; line-height:1.4; margin:0;">Address: {{ project()?.client?.address || '—' }}{{ project()?.client?.city ? ', ' + project()?.client?.city : '' }}</p>
+              </div>
+              <div style="padding:16px; border-radius:10px; background:rgba(255,255,255,.04);">
+                <p style="color:#fcd34d; font-size:10px; font-weight:800; letter-spacing:1.5px; margin:0 0 10px;">PROJECT DETAILS</p>
+                <p style="color:white; font-size:14px; font-weight:700; margin:0 0 5px;">{{ project()?.name || 'Interior Design Project' }}</p>
+                <p style="color:#e7e5e4; font-size:11px; margin:0 0 4px;">Property: {{ project()?.propertyType || '—' }}</p>
+                <p style="color:#e7e5e4; font-size:11px; margin:0 0 4px;">Carpet area: {{ project()?.carpetArea || '—' }} sq. ft.</p>
+                <p style="color:#e7e5e4; font-size:11px; margin:0 0 4px;">Quality: {{ project()?.tier || '—' }}</p>
+                <p style="color:#e7e5e4; font-size:11px; margin:0;">Designer: {{ project()?.client?.designerName || settings().companyName }}</p>
+              </div>
+            </div>
+            <p style="width:100%; color:#e7e5e4; font-size:10px; margin:16px 0 0;">QUOTATION {{ project()?.quotationNumber || 'Draft' }} &nbsp;·&nbsp; {{ quotationDate() }} &nbsp;·&nbsp; Valid {{ project()?.validUntil || '30 days' }}</p>
+            <p style="width:100%; color:#d6d3d1; font-size:9px; margin:10px 0 0;">{{ settings().companyAddress }}<br/>{{ settings().companyPhone }} &nbsp;·&nbsp; {{ settings().companyEmail }} &nbsp;·&nbsp; GSTIN {{ settings().companyGST }}</p>
+          </div>
+        </div>
+
         <!-- HEADER BLOCK: Company Info & Quotation Meta (4 Theme Layouts) -->
+        <div class="pdf-document-header">
         @switch (selectedTheme()) {
           @case ('CENTER') {
             <div class="flex flex-col items-center text-center gap-4 mb-8 pb-6 border-b-2 border-amber-800/60">
@@ -376,9 +415,10 @@ import addonsData from '../../data/addons.json';
             </div>
           }
         }
+        </div>
 
         <!-- Reusable Work Scope Printable Section (Manual Works & Modular Woodwork) -->
-        <ng-template #workScopePrintSection let-ws let-title="title" let-addonLines="addonLines" let-includeClientNote="includeClientNote" let-grandLabel="grandLabel" let-savingsLabel="savingsLabel" let-baseLabel="baseLabel">
+        <ng-template #workScopePrintSection let-ws let-title="title" let-addonLines="addonLines" let-includeClientNote="includeClientNote" let-grandLabel="grandLabel" let-savingsLabel="savingsLabel" let-baseLabel="baseLabel" let-addonsTotalLabel="addonsTotalLabel" let-preTaxTotalLabel="preTaxTotalLabel" let-groupHeaderClass="groupHeaderClass" let-groupSubtotalClass="groupSubtotalClass" let-groupLabel="groupLabel" let-showRoomSubtotals="showRoomSubtotals" let-showGroupSubtotals="showGroupSubtotals">
           @if (ws) {
             <div class="mb-10">
               <div [class]="themeStyles().sectionHeaderClass">
@@ -400,10 +440,9 @@ import addonsData from '../../data/addons.json';
                   <thead [class]="themeStyles().tableHeadClass">
                     <tr>
                       <th class="py-2.5 px-2.5 w-8">#</th>
-                      <th class="py-2.5 px-3">Product Description</th>
+                      <th class="py-2.5 px-3">Product</th>
                       <th class="py-2.5 px-2">Quality</th>
                       <th class="py-2.5 px-3">External Finish</th>
-                      <th class="py-2.5 px-3 w-32">Description</th>
                       <th class="py-2.5 px-2 text-center w-14">Width (ft)</th>
                       <th class="py-2.5 px-2 text-center w-14">Height (ft)</th>
                       <th class="py-2.5 px-3 text-right w-24">Total (₹)</th>
@@ -413,20 +452,25 @@ import addonsData from '../../data/addons.json';
                   <tbody class="divide-y divide-stone-100">
                     @for (room of ws.rooms; track room.id) {
                       @if (room.subtotalDiscounted > 0) {
-                        <tr [class]="themeStyles().roomRowClass">
-                          <td colspan="7" class="py-2 px-3 font-bold uppercase text-[11px] tracking-wider">
-                            <span>{{ room.name }}</span>
-                          </td>
-                          <td class="py-2 px-3 text-right opacity-75 font-semibold">{{ formatCurrency(room.subtotalStandard) }}</td>
-                          <td class="py-2 px-3 text-right font-extrabold">{{ formatCurrency(room.subtotalDiscounted) }}</td>
-                        </tr>
+                        @if (showRoomSubtotals !== false) {
+                          <tr [class]="themeStyles().roomRowClass">
+                            <td colspan="6" class="py-2 px-3 font-bold uppercase text-[11px] tracking-wider">
+                              <span>{{ room.name }} Subtotal</span>
+                            </td>
+                            <td class="py-2 px-3 text-right opacity-75 font-semibold">{{ formatCurrency(room.subtotalStandard) }}</td>
+                            <td class="py-2 px-3 text-right font-extrabold">{{ formatCurrency(room.subtotalDiscounted) }}</td>
+                          </tr>
+                        }
 
                         @for (group of room.groups; track group.id) {
                           @if (group.subtotalDiscounted > 0) {
-                            <tr [class]="themeStyles().groupRowClass">
+                            <tr [class]="groupHeaderClass || themeStyles().groupRowClass">
                               <td class="py-2 px-3"></td>
-                              <td colspan="6" class="py-2 px-3 font-bold text-[12px]">
-                                {{ group.name }}
+                              <td colspan="5" class="py-2 px-3 font-bold text-[12px]">
+                                @if (groupLabel) {
+                                  <span class="mr-2 inline-block rounded bg-white/15 px-1.5 py-0.5 text-[9px] uppercase tracking-widest">{{ groupLabel }}</span>
+                                }
+                                <span class="uppercase tracking-wide">{{ group.name }}</span>
                                 @if ((group.discountPercent ?? 0) > 0) {
                                   <span class="ml-1.5 text-[9px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">{{ group.discountPercent }}% off</span>
                                 }
@@ -438,15 +482,19 @@ import addonsData from '../../data/addons.json';
                           @if (item.standardPrice > 0 || item.discountedPrice > 0) {
                             <tr class="hover:bg-stone-50/50">
                               <td class="py-2 px-2.5 text-stone-400 font-mono text-[10px]">{{ iIdx + 1 }}</td>
-                              <td class="py-2 px-3 font-medium text-stone-800">
-                                {{ item.product }}
-                                @if (item.hinges && item.hingeBrand === 'Salice') {
-                                  <span class="ml-1 text-[9px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold">Salice</span>
-                                }
+                              <td class="py-2 px-3">
+                                <p class="font-medium text-stone-800">
+                                  {{ item.product }}
+                                  @if (item.hinges && item.hingeBrand === 'Salice') {
+                                    <span class="ml-1 text-[9px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold">Salice</span>
+                                  }
+                                </p>
+                                <p class="mt-0.5 text-stone-500 text-[10px] italic leading-snug">
+                                  {{ workItemDescription(item) }}
+                                </p>
                               </td>
                               <td class="py-2 px-2 text-stone-600 text-[11px] font-medium">{{ item.quality || project()?.tier || 'Standard' }}</td>
                               <td class="py-2 px-3 text-stone-600">{{ item.finish }}</td>
-                              <td class="py-2 px-3 text-stone-500 text-[10px] italic">{{ item.description || item.remarks || '' }}</td>
                               <td class="py-2 px-2 text-center text-stone-600">{{ item.width }}</td>
                               <td class="py-2 px-2 text-center text-stone-600">{{ item.height }}</td>
                               <td class="py-2 px-3 text-right text-stone-500">{{ formatCurrency(item.standardPrice) }}</td>
@@ -455,18 +503,20 @@ import addonsData from '../../data/addons.json';
                           }
                         }
                         <!-- Group Subtotal Row -->
-                        <tr class="border-t-2 border-stone-300 bg-stone-100">
-                          <td colspan="7" class="py-2 px-3 text-right text-[11px] font-extrabold text-stone-800 uppercase tracking-wide">{{ group.name }} Subtotal</td>
-                          <td class="py-2 px-3 text-right text-[11px] text-stone-400 line-through font-semibold">{{ formatCurrency(group.subtotalStandard) }}</td>
-                          <td class="py-2 px-3 text-right text-[12px] font-extrabold text-stone-900">{{ formatCurrency(group.subtotalDiscounted) }}</td>
-                        </tr>
+                        @if (showGroupSubtotals !== false) {
+                          <tr [class]="groupSubtotalClass || 'border-t-2 border-amber-400 bg-amber-100'">
+                            <td colspan="6" class="py-2 px-3 text-right text-[11px] font-extrabold text-stone-800 uppercase tracking-wide">{{ group.name }} Subtotal</td>
+                            <td class="py-2 px-3 text-right text-[11px] text-stone-400 line-through font-semibold">{{ formatCurrency(group.subtotalStandard) }}</td>
+                            <td class="py-2 px-3 text-right text-[12px] font-extrabold text-stone-900">{{ formatCurrency(group.subtotalDiscounted) }}</td>
+                          </tr>
+                        }
                           } <!-- end @if group.subtotalDiscounted > 0 -->
                         } <!-- end @for group -->
                       } <!-- end @if room.subtotalDiscounted > 0 -->
                     } <!-- end @for room -->
                     <!-- Base Subtotal Row (inside table, after all rooms) -->
                     <tr class="bg-stone-800 text-white">
-                      <td colspan="7" class="py-3 px-3 font-extrabold uppercase text-[11px] tracking-wider">{{ baseLabel }}</td>
+                      <td colspan="6" class="py-3 px-3 font-extrabold uppercase text-[11px] tracking-wider">{{ baseLabel }}</td>
                       <td class="py-3 px-3 text-right text-[11px] opacity-60 font-semibold line-through">{{ formatCurrency(ws.subtotalStandard) }}</td>
                       <td class="py-3 px-3 text-right font-extrabold text-sm text-amber-300">{{ formatCurrency(ws.subtotalDiscounted) }}</td>
                     </tr>
@@ -495,8 +545,8 @@ import addonsData from '../../data/addons.json';
                         <td class="py-2 px-4 text-right text-stone-400">Client scope (₹0)</td>
                       </tr>
                     }
-                    <tr class="bg-stone-50 font-bold">
-                      <td class="py-2 px-4 text-stone-900">TOTAL ADD-ONS:</td>
+                    <tr class="bg-amber-100 font-bold border-t-2 border-amber-400">
+                      <td class="py-2 px-4 text-stone-900">{{ addonsTotalLabel }}</td>
                       <td class="py-2 px-4 text-right text-stone-900">{{ formatCurrency(ws.extrasTotal) }}</td>
                     </tr>
                   </tbody>
@@ -506,8 +556,8 @@ import addonsData from '../../data/addons.json';
               <!-- Totals Summary Block -->
               <div class="bg-stone-50 rounded-xl p-4 border border-stone-200 text-xs">
                 <div class="space-y-1.5">
-                  <div class="flex justify-between">
-                    <span class="text-stone-600">Total (Base + Extras):</span>
+                  <div class="flex justify-between rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5">
+                    <span class="text-stone-600">{{ preTaxTotalLabel }}</span>
                     <div class="space-x-4">
                       <span class="text-stone-400 line-through">{{ formatCurrency(ws.totalStandard) }}</span>
                       <span class="font-bold text-stone-900">{{ formatCurrency(ws.totalDiscounted) }}</span>
@@ -520,7 +570,7 @@ import addonsData from '../../data/addons.json';
                       <span class="font-bold text-stone-900">{{ formatCurrency(ws.gstDiscounted) }}</span>
                     </div>
                   </div>
-                  <div class="flex justify-between text-sm font-extrabold pt-2 border-t border-stone-300">
+                  <div class="flex justify-between text-sm font-extrabold rounded-lg border border-amber-400 bg-amber-100 px-3 py-2">
                     <span class="text-stone-900">{{ grandLabel }}</span>
                     <div class="space-x-4">
                       <span class="text-stone-400 line-through text-xs font-semibold">{{ formatCurrency(ws.grandTotalStandard) }}</span>
@@ -556,7 +606,6 @@ import addonsData from '../../data/addons.json';
                   <tr>
                     <th class="py-2.5 px-3 w-8">#</th>
                     <th class="py-2.5 px-4">Item</th>
-                    <th class="py-2.5 px-4">Specification &amp; Description</th>
                     <th class="py-2.5 px-3 text-right w-24">Rate (₹)</th>
                     <th class="py-2.5 px-3 text-center w-20">Qty</th>
                     <th class="py-2.5 px-4 text-right w-28 font-bold">Amount (₹)</th>
@@ -571,15 +620,17 @@ import addonsData from '../../data/addons.json';
                         @if (acc.brand || acc.model) {
                           <p class="text-[10px] text-amber-700 font-semibold">{{ acc.brand }}{{ (acc.brand && acc.model) ? ' · ' : '' }}{{ acc.model }}</p>
                         }
+                        @if (acc.description) {
+                          <p class="mt-0.5 text-[10px] text-stone-600 leading-snug">{{ acc.description }}</p>
+                        }
                       </td>
-                      <td class="py-2 px-4 text-stone-600">{{ acc.description }}</td>
                       <td class="py-2 px-3 text-right text-stone-600">₹{{ acc.rate.toLocaleString('en-IN') }}</td>
                       <td class="py-2 px-3 text-center font-bold text-stone-900">{{ acc.quantity }}</td>
                       <td class="py-2 px-4 text-right font-extrabold text-stone-900">{{ formatCurrency(acc.total) }}</td>
                     </tr>
                   }
-                  <tr class="bg-stone-50 font-bold border-t border-stone-200">
-                    <td colspan="5" class="py-2 px-4 text-stone-900">{{ totalLabel }}</td>
+                  <tr class="bg-amber-100 font-bold border-t-2 border-amber-400">
+                    <td colspan="4" class="py-2 px-4 text-stone-900">{{ totalLabel }}</td>
                     <td class="py-2 px-4 text-right text-stone-900 font-extrabold text-sm">{{ formatCurrency(scopeTotal) }}</td>
                   </tr>
                 </tbody>
@@ -592,42 +643,28 @@ import addonsData from '../../data/addons.json';
         </ng-template>
 
         <!-- Decorative rule separating header from scope sections -->
-        <div class="my-6 border-t-2 border-stone-800"></div>
+        <div class="pdf-section-divider my-6 border-t-2 border-stone-800"></div>
 
-        @if ((previewFilter() === 'ALL' || previewFilter() === 'CEILING') && project()?.scopes?.falseCeiling) {
-          <div class="no-print-break relative w-full bg-white overflow-hidden mb-0 print-page-break" style="height:420px; page-break-after: always; page-break-before: always;">
-            <!-- Red semi-circle left -->
-            <div class="absolute top-0 left-0 h-full" style="width:50%; overflow:hidden;">
-              <div class="absolute flex items-center" style="width:600px; height:600px; background:#9b1515; border-radius:50%; top:50%; left:-200px; transform:translateY(-50%);">
-                <span style="margin-left:210px; color:white; font-size:26px; font-weight:900; text-transform:uppercase; letter-spacing:3px; line-height:1.3; max-width:200px; word-break:break-word;">FALSE CEILING</span>
-              </div>
+@if ((previewFilter() === 'ALL' || previewFilter() === 'CEILING') && project()?.scopes?.falseCeiling) {
+          <div class="no-print-break pdf-scope-start w-full" style="height:260px; display:flex; flex-direction:row; overflow:hidden;">
+            <!-- Left: solid red panel -->
+            <div class="pdf-cover-overlay" style="width:45%; background:#8B1A1A; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px;">
+              <div style="width:50px; height:3px; background:rgba(255,255,255,0.35); margin-bottom:12px;"></div>
+              <p style="color:rgba(255,255,255,0.65); font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:5px; margin:0 0 14px 0;">SCOPE 1</p>
+              <p class="pdf-cover-title" style="color:white; font-size:24px; font-weight:900; text-transform:uppercase; letter-spacing:2px; text-align:center; line-height:1.25; margin:0;">FALSE<br/>CEILING</p>
+              <div style="width:50px; height:3px; background:rgba(255,255,255,0.35); margin-top:12px;"></div>
             </div>
-            <!-- Right: illustration -->
-            <div class="absolute top-0 right-0 h-full flex items-center justify-center" style="width:55%;">
-              <svg viewBox="0 0 300 220" width="300" height="220" fill="none" stroke="#333" stroke-width="1.5">
-                <rect x="20" y="20" width="260" height="180" rx="2"/>
-                <line x1="20" y1="80" x2="280" y2="80"/>
-                <line x1="20" y1="140" x2="280" y2="140"/>
-                <line x1="85" y1="20" x2="85" y2="200"/>
-                <line x1="150" y1="20" x2="150" y2="200"/>
-                <line x1="215" y1="20" x2="215" y2="200"/>
-                <circle cx="85" cy="80" r="8"/><circle cx="150" cy="80" r="8"/><circle cx="215" cy="80" r="8"/>
-                <circle cx="85" cy="140" r="8"/><circle cx="150" cy="140" r="8"/><circle cx="215" cy="140" r="8"/>
-                <circle cx="150" cy="110" r="20"/>
-                <line x1="150" y1="20" x2="150" y2="90"/>
-                <line x1="130" y1="110" x2="110" y2="130"/><line x1="170" y1="110" x2="190" y2="130"/>
-                <line x1="150" y1="130" x2="150" y2="150"/>
-              </svg>
+            <!-- Right: white background with image -->
+            <div class="pdf-cover-image" style="width:55%; background:#fafafa; display:flex; align-items:center; justify-content:center; padding:12px;">
+              <img class="pdf-cover-image-element" src="assets/data/false-ceiling.png" alt="False Ceiling" style="max-height:220px; max-width:100%; object-fit:contain;" />
             </div>
           </div>
         }
-
-        <!-- ============================================================== -->
-        <!-- 1. FALSE CEILING SECTION                                       -->
+<!-- 1. FALSE CEILING SECTION                                       -->
         <!-- ============================================================== -->
         @if ((previewFilter() === 'ALL' || previewFilter() === 'CEILING') && project()?.scopes?.falseCeiling) {
           @if (falseCeilingScope()) {
-            <div class="mb-10 print-page-break">
+            <div class="mb-10">
               <div [class]="themeStyles().sectionHeaderClass">
                 <div [class]="themeStyles().sectionTitleRowClass">
                   <span [class]="themeStyles().sectionDotClass"></span>
@@ -648,6 +685,7 @@ import addonsData from '../../data/addons.json';
                     <tr>
                       <th class="py-2.5 px-3 w-8">#</th>
                       <th class="py-2.5 px-3">Room Space</th>
+                      <th class="py-2.5 px-3">Description</th>
                       <th class="py-2.5 px-2 text-center w-16">Length (ft)</th>
                       <th class="py-2.5 px-2 text-center w-16">Width (ft)</th>
                       <th class="py-2.5 px-2 text-center w-24">Total Area (Sft)</th>
@@ -661,6 +699,7 @@ import addonsData from '../../data/addons.json';
                       <tr>
                         <td class="py-2 px-3 text-stone-400 font-mono">{{ idx + 1 }}</td>
                         <td class="py-2 px-3 font-semibold text-stone-800">{{ r.roomName }}</td>
+                        <td class="py-2 px-3 text-stone-500 text-[11px] italic">{{ r.description || '' }}</td>
                         <td class="py-2 px-2 text-center text-stone-600">{{ r.length }}</td>
                         <td class="py-2 px-2 text-center text-stone-600">{{ r.width }}</td>
                         <td class="py-2 px-2 text-center font-bold text-stone-900 font-mono">{{ r.billableSft }}</td>
@@ -669,9 +708,9 @@ import addonsData from '../../data/addons.json';
                         <td class="py-2 px-3 text-right font-bold text-stone-900">{{ formatCurrency(r.total) }}</td>
                       </tr>
                     }
-                    <tr class="bg-stone-50 font-bold border-t border-stone-200">
-                      <td colspan="4" class="py-2 px-3 text-stone-900 uppercase text-[10px]">
-                        Room Ceilings Total
+                    <tr class="bg-amber-100 font-bold border-t-2 border-amber-400">
+                      <td colspan="5" class="py-2 px-3 text-stone-900 uppercase text-[10px]">
+                        FALSE CEILING ROOMS SUBTOTAL
                         @if ((falseCeilingScope()!.discountPercent ?? 0) > 0) {
                           <span class="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">{{ falseCeilingScope()!.discountPercent }}% Discount Applied</span>
                         }
@@ -712,7 +751,7 @@ import addonsData from '../../data/addons.json';
                         <td class="py-2 px-4 text-right font-semibold text-stone-900">{{ formatCurrency(falseCeilingScope()!.gstAmount) }}</td>
                       </tr>
                     }
-                    <tr class="bg-stone-50 font-bold border-t border-stone-200">
+                    <tr class="bg-amber-100 font-bold border-t-2 border-amber-400">
                       <td class="py-2 px-4 text-stone-900">FALSE CEILING GRAND TOTAL:</td>
                       <td class="py-2 px-4 text-right text-stone-900 text-sm font-extrabold">
                         @if ((falseCeilingScope()!.discountPercent ?? 0) > 0 && (falseCeilingScope()!.grandTotalStandard ?? 0) > falseCeilingScope()!.grandTotal) {
@@ -730,33 +769,23 @@ import addonsData from '../../data/addons.json';
           }
         }
 
+        <!-- ============================================================== -->
         @if ((previewFilter() === 'ALL' || previewFilter() === 'MANUAL_WORKS') && hasManualWorksContent()) {
-          <div class="no-print-break relative w-full bg-white overflow-hidden mb-0 print-page-break" style="height:420px; page-break-after: always; page-break-before: always;">
-            <div class="absolute top-0 left-0 h-full" style="width:50%; overflow:hidden;">
-              <div class="absolute flex items-center" style="width:600px; height:600px; background:#9b1515; border-radius:50%; top:50%; left:-200px; transform:translateY(-50%);">
-                <span style="margin-left:210px; color:white; font-size:26px; font-weight:900; text-transform:uppercase; letter-spacing:3px; line-height:1.3; max-width:200px; word-break:break-word;">MANUAL WORKS</span>
-              </div>
+          <div class="no-print-break pdf-scope-start w-full" style="height:260px; display:flex; flex-direction:row; overflow:hidden;">
+            <!-- Left: solid red panel -->
+            <div class="pdf-cover-overlay" style="width:45%; background:#8B1A1A; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px;">
+              <div style="width:50px; height:3px; background:rgba(255,255,255,0.35); margin-bottom:12px;"></div>
+              <p style="color:rgba(255,255,255,0.65); font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:5px; margin:0 0 14px 0;">SCOPE 2</p>
+              <p class="pdf-cover-title" style="color:white; font-size:24px; font-weight:900; text-transform:uppercase; letter-spacing:2px; text-align:center; line-height:1.25; margin:0;">MANUAL<br/>WORKS</p>
+              <div style="width:50px; height:3px; background:rgba(255,255,255,0.35); margin-top:12px;"></div>
             </div>
-            <div class="absolute top-0 right-0 h-full flex items-center justify-center" style="width:55%;">
-              <svg viewBox="0 0 300 220" width="300" height="220" fill="none" stroke="#333" stroke-width="1.5">
-                <rect x="20" y="100" width="260" height="15" rx="2"/>
-                <rect x="30" y="115" width="12" height="80"/><rect x="258" y="115" width="12" height="80"/>
-                <rect x="40" y="60" width="120" height="40" rx="2"/>
-                <line x1="60" y1="60" x2="60" y2="100"/><line x1="80" y1="60" x2="80" y2="100"/>
-                <line x1="100" y1="60" x2="100" y2="100"/><line x1="120" y1="60" x2="120" y2="100"/>
-                <line x1="140" y1="60" x2="140" y2="100"/>
-                <rect x="190" y="55" width="40" height="18" rx="3"/>
-                <line x1="210" y1="73" x2="210" y2="100"/>
-                <line x1="195" y1="30" x2="260" y2="30"/>
-                <polyline points="195,30 198,38 203,30 208,38 213,30 218,38 223,30 228,38 233,30 238,38 243,30 248,38 253,30 258,38 260,30"/>
-                <rect x="185" y="22" width="18" height="12" rx="2"/>
-              </svg>
+            <!-- Right: white background with image -->
+            <div class="pdf-cover-image" style="width:55%; background:#fafafa; display:flex; align-items:center; justify-content:center; padding:12px;">
+              <img class="pdf-cover-image-element" src="assets/data/manual-work.png" alt="Manual Works" style="max-height:220px; max-width:100%; object-fit:contain;" />
             </div>
           </div>
         }
-
-        <!-- ============================================================== -->
-        <!-- 2. MANUAL WORKS SECTION                                        -->
+<!-- 2. MANUAL WORKS SECTION                                        -->
         <!-- ============================================================== -->
         @if ((previewFilter() === 'ALL' || previewFilter() === 'MANUAL_WORKS') && hasManualWorksContent()) {
           <ng-container *ngTemplateOutlet="workScopePrintSection; context: {
@@ -765,42 +794,31 @@ import addonsData from '../../data/addons.json';
             addonLines: manualWorksAddonLines(),
             includeClientNote: false,
             baseLabel: 'MANUAL WORKS BASE SUB-TOTAL:',
+            addonsTotalLabel: 'MANUAL WORKS ADD-ONS SUBTOTAL:',
+            preTaxTotalLabel: 'MANUAL WORKS SUBTOTAL BEFORE GST:',
+            groupLabel: '',
             grandLabel: 'MANUAL WORKS GRAND TOTAL:',
             savingsLabel: 'YOU SAVE ON MANUAL WORKS:'
           }" />
         }
 
+        <!-- ============================================================== -->
         @if (previewFilter() === 'ALL' || previewFilter() === 'MODULAR') {
-          <div class="no-print-break relative w-full bg-white overflow-hidden mb-0 print-page-break" style="height:420px; page-break-after: always; page-break-before: always;">
-            <div class="absolute top-0 left-0 h-full" style="width:50%; overflow:hidden;">
-              <div class="absolute flex items-center" style="width:600px; height:600px; background:#9b1515; border-radius:50%; top:50%; left:-200px; transform:translateY(-50%);">
-                <span style="margin-left:210px; color:white; font-size:26px; font-weight:900; text-transform:uppercase; letter-spacing:3px; line-height:1.3; max-width:200px; word-break:break-word;">MODULAR WOODWORK</span>
-              </div>
+          <div class="no-print-break pdf-scope-start w-full" style="height:260px; display:flex; flex-direction:row; overflow:hidden;">
+            <!-- Left: solid red panel -->
+            <div class="pdf-cover-overlay" style="width:45%; background:#8B1A1A; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px;">
+              <div style="width:50px; height:3px; background:rgba(255,255,255,0.35); margin-bottom:12px;"></div>
+              <p style="color:rgba(255,255,255,0.65); font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:5px; margin:0 0 14px 0;">SCOPE 3</p>
+              <p class="pdf-cover-title" style="color:white; font-size:24px; font-weight:900; text-transform:uppercase; letter-spacing:2px; text-align:center; line-height:1.25; margin:0;">MODULAR<br/>WOODWORK</p>
+              <div style="width:50px; height:3px; background:rgba(255,255,255,0.35); margin-top:12px;"></div>
             </div>
-            <div class="absolute top-0 right-0 h-full flex items-center justify-center" style="width:55%;">
-              <svg viewBox="0 0 300 220" width="300" height="220" fill="none" stroke="#333" stroke-width="1.5">
-                <line x1="10" y1="195" x2="290" y2="195"/>
-                <rect x="10" y="130" width="60" height="65"/><line x1="40" y1="130" x2="40" y2="195"/>
-                <rect x="70" y="130" width="60" height="65"/><line x1="100" y1="130" x2="100" y2="195"/>
-                <rect x="130" y="130" width="70" height="65"/><line x1="165" y1="130" x2="165" y2="195"/>
-                <rect x="200" y="130" width="90" height="65"/><line x1="245" y1="130" x2="245" y2="195"/>
-                <rect x="10" y="124" width="280" height="8"/>
-                <line x1="30" y1="160" x2="30" y2="170"/><line x1="90" y1="160" x2="90" y2="170"/>
-                <line x1="150" y1="160" x2="150" y2="170"/><line x1="220" y1="160" x2="220" y2="170"/>
-                <rect x="10" y="40" width="55" height="70"/><line x1="37" y1="40" x2="37" y2="110"/>
-                <rect x="70" y="40" width="55" height="70"/><line x1="97" y1="40" x2="97" y2="110"/>
-                <rect x="200" y="40" width="90" height="70"/><line x1="245" y1="40" x2="245" y2="110"/>
-                <line x1="27" y1="72" x2="27" y2="80"/><line x1="87" y1="72" x2="87" y2="80"/>
-                <line x1="220" y1="72" x2="220" y2="80"/>
-                <rect x="10" y="10" width="55" height="25"/><rect x="70" y="10" width="55" height="25"/>
-                <rect x="200" y="10" width="90" height="25"/>
-              </svg>
+            <!-- Right: white background with image -->
+            <div class="pdf-cover-image" style="width:55%; background:#fafafa; display:flex; align-items:center; justify-content:center; padding:12px;">
+              <img class="pdf-cover-image-element" src="assets/data/Modular-work.png" alt="Modular Woodwork" style="max-height:220px; max-width:100%; object-fit:contain;" />
             </div>
           </div>
         }
-
-        <!-- ============================================================== -->
-        <!-- 3. MODULAR WOODWORK SECTION                                    -->
+<!-- 3. MODULAR WOODWORK SECTION                                    -->
         <!-- ============================================================== -->
         @if (previewFilter() === 'ALL' || previewFilter() === 'MODULAR') {
           <ng-container *ngTemplateOutlet="workScopePrintSection; context: {
@@ -809,45 +827,34 @@ import addonsData from '../../data/addons.json';
             addonLines: modularAddonLines(),
             includeClientNote: true,
             baseLabel: 'WOODWORK BASE SUB-TOTAL:',
+            addonsTotalLabel: 'MODULAR WOODWORK ADD-ONS SUBTOTAL:',
+            preTaxTotalLabel: 'MODULAR WOODWORK SUBTOTAL BEFORE GST:',
+            groupHeaderClass: 'bg-stone-800 text-white font-bold border-t-4 border-amber-500',
+            groupSubtotalClass: 'border-y-2 border-amber-500 bg-amber-100',
+            showRoomSubtotals: false,
+            showGroupSubtotals: false,
             grandLabel: 'MODULAR GRAND TOTAL:',
             savingsLabel: 'YOU SAVE ON MODULAR WORK:'
           }" />
         }
 
+        <!-- ============================================================== -->
         @if ((previewFilter() === 'ALL' || previewFilter() === 'ACCESSORIES') && project()?.scopes?.accessories && hasSelectedAccessories()) {
-          <div class="no-print-break relative w-full bg-white overflow-hidden mb-0 print-page-break" style="height:420px; page-break-after: always; page-break-before: always;">
-            <div class="absolute top-0 left-0 h-full" style="width:50%; overflow:hidden;">
-              <div class="absolute flex items-center" style="width:600px; height:600px; background:#9b1515; border-radius:50%; top:50%; left:-200px; transform:translateY(-50%);">
-                <span style="margin-left:210px; color:white; font-size:26px; font-weight:900; text-transform:uppercase; letter-spacing:3px; line-height:1.3; max-width:200px; word-break:break-word;">ACCESSORIES</span>
-              </div>
+          <div class="no-print-break pdf-scope-start w-full" style="height:260px; display:flex; flex-direction:row; overflow:hidden;">
+            <!-- Left: solid red panel -->
+            <div class="pdf-cover-overlay" style="width:45%; background:#8B1A1A; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px;">
+              <div style="width:50px; height:3px; background:rgba(255,255,255,0.35); margin-bottom:12px;"></div>
+              <p style="color:rgba(255,255,255,0.65); font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:5px; margin:0 0 14px 0;">SCOPE 4</p>
+              <p class="pdf-cover-title" style="color:white; font-size:24px; font-weight:900; text-transform:uppercase; letter-spacing:2px; text-align:center; line-height:1.25; margin:0;">ACCESSORIES</p>
+              <div style="width:50px; height:3px; background:rgba(255,255,255,0.35); margin-top:12px;"></div>
             </div>
-            <div class="absolute top-0 right-0 h-full flex items-center justify-center" style="width:55%;">
-              <svg viewBox="0 0 300 220" width="300" height="220" fill="none" stroke="#333" stroke-width="1.5">
-                <rect x="30" y="20" width="180" height="180" rx="2"/>
-                <rect x="40" y="30" width="160" height="40" rx="1"/>
-                <line x1="40" y1="50" x2="200" y2="50"/>
-                <circle cx="120" cy="50" r="6"/>
-                <line x1="60" y1="38" x2="60" y2="62"/><line x1="80" y1="38" x2="80" y2="62"/>
-                <line x1="100" y1="38" x2="100" y2="62"/><line x1="120" y1="38" x2="120" y2="62"/>
-                <rect x="40" y="80" width="160" height="40" rx="1"/>
-                <line x1="40" y1="100" x2="200" y2="100"/>
-                <circle cx="120" cy="100" r="6"/>
-                <rect x="40" y="130" width="160" height="40" rx="1"/>
-                <line x1="40" y1="150" x2="200" y2="150"/>
-                <circle cx="120" cy="150" r="6"/>
-                <circle cx="240" cy="60" r="22"/>
-                <circle cx="240" cy="60" r="12"/>
-                <line x1="240" y1="38" x2="240" y2="82"/>
-                <line x1="218" y1="60" x2="262" y2="60"/>
-                <rect x="215" y="100" width="50" height="25" rx="3"/>
-                <line x1="225" y1="110" x2="255" y2="110"/><line x1="225" y1="118" x2="245" y2="118"/>
-              </svg>
+            <!-- Right: white background with image -->
+            <div class="pdf-cover-image" style="width:55%; background:#fafafa; display:flex; align-items:center; justify-content:center; padding:12px;">
+              <img class="pdf-cover-image-element" src="assets/data/home-accessories.png" alt="Accessories" style="max-height:220px; max-width:100%; object-fit:contain;" />
             </div>
           </div>
         }
-
-        <!-- ============================================================== -->
-        <!-- 4. ACCESSORIES SECTION                                         -->
+<!-- 4. ACCESSORIES SECTION                                         -->
         <!-- ============================================================== -->
         @if ((previewFilter() === 'ALL' || previewFilter() === 'ACCESSORIES') && project()?.scopes?.accessories && hasSelectedAccessories()) {
           <ng-container *ngTemplateOutlet="catalogScopePrintSection; context: {
@@ -861,36 +868,23 @@ import addonsData from '../../data/addons.json';
           }" />
         }
 
+        <!-- ============================================================== -->
         @if ((previewFilter() === 'ALL' || previewFilter() === 'APPLIANCES') && project()?.scopes?.appliances && hasSelectedAppliances()) {
-          <div class="no-print-break relative w-full bg-white overflow-hidden mb-0 print-page-break" style="height:420px; page-break-after: always; page-break-before: always;">
-            <div class="absolute top-0 left-0 h-full" style="width:50%; overflow:hidden;">
-              <div class="absolute flex items-center" style="width:600px; height:600px; background:#9b1515; border-radius:50%; top:50%; left:-200px; transform:translateY(-50%);">
-                <span style="margin-left:210px; color:white; font-size:26px; font-weight:900; text-transform:uppercase; letter-spacing:3px; line-height:1.3; max-width:200px; word-break:break-word;">APPLIANCES</span>
-              </div>
+          <div class="no-print-break pdf-scope-start w-full" style="height:260px; display:flex; flex-direction:row; overflow:hidden;">
+            <!-- Left: solid red panel -->
+            <div class="pdf-cover-overlay" style="width:45%; background:#8B1A1A; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px;">
+              <div style="width:50px; height:3px; background:rgba(255,255,255,0.35); margin-bottom:12px;"></div>
+              <p style="color:rgba(255,255,255,0.65); font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:5px; margin:0 0 14px 0;">SCOPE 5</p>
+              <p class="pdf-cover-title" style="color:white; font-size:24px; font-weight:900; text-transform:uppercase; letter-spacing:2px; text-align:center; line-height:1.25; margin:0;">APPLIANCES</p>
+              <div style="width:50px; height:3px; background:rgba(255,255,255,0.35); margin-top:12px;"></div>
             </div>
-            <div class="absolute top-0 right-0 h-full flex items-center justify-center" style="width:55%;">
-              <svg viewBox="0 0 300 220" width="300" height="220" fill="none" stroke="#333" stroke-width="1.5">
-                <polyline points="80,10 100,60 200,60 220,10"/>
-                <line x1="80" y1="10" x2="220" y2="10"/>
-                <rect x="120" y="10" width="60" height="12" rx="1"/>
-                <line x1="100" y1="60" x2="100" y2="80"/><line x1="200" y1="60" x2="200" y2="80"/>
-                <rect x="100" y="60" width="100" height="20"/>
-                <rect x="60" y="90" width="180" height="10" rx="1"/>
-                <ellipse cx="100" cy="130" rx="25" ry="12"/><ellipse cx="100" cy="130" rx="15" ry="7"/>
-                <ellipse cx="160" cy="130" rx="30" ry="14"/><ellipse cx="160" cy="130" rx="18" ry="8"/>
-                <ellipse cx="230" cy="118" rx="18" ry="9"/><ellipse cx="230" cy="118" rx="10" ry="5"/>
-                <ellipse cx="230" cy="148" rx="18" ry="9"/><ellipse cx="230" cy="148" rx="10" ry="5"/>
-                <rect x="60" y="155" width="100" height="55" rx="2"/>
-                <rect x="70" y="162" width="80" height="40" rx="1"/>
-                <line x1="70" y1="182" x2="150" y2="182"/>
-                <circle cx="80" cy="175" r="4"/><circle cx="140" cy="175" r="4"/>
-              </svg>
+            <!-- Right: white background with image -->
+            <div class="pdf-cover-image" style="width:55%; background:#fafafa; display:flex; align-items:center; justify-content:center; padding:12px;">
+              <img class="pdf-cover-image-element" src="assets/data/home-appliances.png" alt="Appliances" style="max-height:220px; max-width:100%; object-fit:contain;" />
             </div>
           </div>
         }
-
-        <!-- ============================================================== -->
-        <!-- 5. APPLIANCES SECTION                                          -->
+<!-- 5. APPLIANCES SECTION                                          -->
         <!-- ============================================================== -->
         @if ((previewFilter() === 'ALL' || previewFilter() === 'APPLIANCES') && project()?.scopes?.appliances && hasSelectedAppliances()) {
           <ng-container *ngTemplateOutlet="catalogScopePrintSection; context: {
@@ -904,38 +898,23 @@ import addonsData from '../../data/addons.json';
           }" />
         }
 
+        <!-- ============================================================== -->
         @if ((previewFilter() === 'ALL' || previewFilter() === 'OTHERS') && project()?.scopes?.others && hasSelectedOthers()) {
-          <div class="no-print-break relative w-full bg-white overflow-hidden mb-0 print-page-break" style="height:420px; page-break-after: always; page-break-before: always;">
-            <div class="absolute top-0 left-0 h-full" style="width:50%; overflow:hidden;">
-              <div class="absolute flex items-center" style="width:600px; height:600px; background:#9b1515; border-radius:50%; top:50%; left:-200px; transform:translateY(-50%);">
-                <span style="margin-left:210px; color:white; font-size:26px; font-weight:900; text-transform:uppercase; letter-spacing:3px; line-height:1.3; max-width:200px; word-break:break-word;">OTHERS</span>
-              </div>
+          <div class="no-print-break pdf-scope-start w-full" style="height:260px; display:flex; flex-direction:row; overflow:hidden;">
+            <!-- Left: solid red panel -->
+            <div class="pdf-cover-overlay" style="width:45%; background:#8B1A1A; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px;">
+              <div style="width:50px; height:3px; background:rgba(255,255,255,0.35); margin-bottom:12px;"></div>
+              <p style="color:rgba(255,255,255,0.65); font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:5px; margin:0 0 14px 0;">SCOPE 6</p>
+              <p class="pdf-cover-title" style="color:white; font-size:24px; font-weight:900; text-transform:uppercase; letter-spacing:2px; text-align:center; line-height:1.25; margin:0;">OTHERS</p>
+              <div style="width:50px; height:3px; background:rgba(255,255,255,0.35); margin-top:12px;"></div>
             </div>
-            <div class="absolute top-0 right-0 h-full flex items-center justify-center" style="width:55%;">
-              <svg viewBox="0 0 300 220" width="300" height="220" fill="none" stroke="#333" stroke-width="1.5">
-                <rect x="10" y="80" width="170" height="12" rx="1"/>
-                <rect x="10" y="92" width="170" height="90"/>
-                <rect x="30" y="92" width="80" height="55" rx="3"/>
-                <ellipse cx="70" cy="119" rx="15" ry="8"/>
-                <line x1="70" y1="80" x2="70" y2="60"/><line x1="70" y1="60" x2="90" y2="60"/>
-                <circle cx="90" cy="60" r="5"/>
-                <line x1="60" y1="60" x2="80" y2="60"/>
-                <rect x="200" y="10" width="8" height="200"/>
-                <rect x="200" y="10" width="90" height="8"/>
-                <circle cx="260" cy="40" r="20"/>
-                <line x1="260" y1="18" x2="260" y2="10"/>
-                <circle cx="253" cy="33" r="2"/><circle cx="260" cy="33" r="2"/><circle cx="267" cy="33" r="2"/>
-                <circle cx="253" cy="40" r="2"/><circle cx="260" cy="40" r="2"/><circle cx="267" cy="40" r="2"/>
-                <circle cx="253" cy="47" r="2"/><circle cx="260" cy="47" r="2"/><circle cx="267" cy="47" r="2"/>
-                <rect x="10" y="10" width="170" height="60" rx="2"/>
-                <line x1="30" y1="10" x2="30" y2="70"/><line x1="160" y1="10" x2="160" y2="70"/>
-              </svg>
+            <!-- Right: white background with image -->
+            <div class="pdf-cover-image" style="width:55%; background:#fafafa; display:flex; align-items:center; justify-content:center; padding:12px;">
+              <img class="pdf-cover-image-element" src="assets/data/other-household.png" alt="Others" style="max-height:220px; max-width:100%; object-fit:contain;" />
             </div>
           </div>
         }
-
-        <!-- ============================================================== -->
-        <!-- 6. OTHERS SECTION                                              -->
+<!-- 6. OTHERS SECTION                                              -->
         <!-- ============================================================== -->
         @if ((previewFilter() === 'ALL' || previewFilter() === 'OTHERS') && project()?.scopes?.others && hasSelectedOthers()) {
           <ng-container *ngTemplateOutlet="catalogScopePrintSection; context: {
@@ -963,11 +942,11 @@ import addonsData from '../../data/addons.json';
               <span class="text-stone-400">1. False Ceiling Work:</span>
               @if (project()?.scopes?.falseCeiling) {
                 <p class="text-lg font-bold text-white mt-0.5">{{ formatCurrency(falseCeilingScope()?.grandTotal || 0) }}</p>
-                @if ((falseCeilingScope()?.discountPercent ?? 0) > 0 && (falseCeilingScope()?.grandTotalStandard ?? 0) > (falseCeilingScope()?.grandTotal ?? 0)) {
-                  <p class="text-[10px] text-stone-400 line-through">Std: {{ formatCurrency(falseCeilingScope()!.grandTotalStandard!) }}</p>
-                } @else {
-                  <p class="text-[10px] text-stone-400">{{ falseCeilingScope()?.totalBillableSft }} sft coverage</p>
-                }
+                <p class="text-[10px] text-stone-400"
+                   [class.line-through]="(falseCeilingScope()?.grandTotalStandard ?? falseCeilingScope()?.grandTotal ?? 0) > (falseCeilingScope()?.grandTotal ?? 0)">
+                  Std: {{ formatCurrency(falseCeilingScope()?.grandTotalStandard ?? falseCeilingScope()?.grandTotal ?? 0) }}
+                </p>
+                <p class="text-[10px] text-stone-400">{{ falseCeilingScope()?.totalBillableSft }} sft coverage</p>
               } @else {
                 <p class="text-lg font-bold text-stone-500 mt-0.5">Not Selected</p>
                 <p class="text-[10px] text-stone-500">Excluded from quote</p>
@@ -977,9 +956,10 @@ import addonsData from '../../data/addons.json';
               <span class="text-stone-400">2. Manual Works:</span>
               @if (hasManualWorksContent()) {
                 <p class="text-lg font-bold text-white mt-0.5">{{ formatCurrency(manualWorksScope()?.grandTotalDiscounted || 0) }}</p>
-                @if ((manualWorksScope()?.savingsTotal || 0) > 0) {
-                  <p class="text-[10px] text-stone-400 line-through">Std: {{ formatCurrency(manualWorksScope()?.grandTotalStandard || 0) }}</p>
-                }
+                <p class="text-[10px] text-stone-400"
+                   [class.line-through]="(manualWorksScope()?.grandTotalStandard ?? manualWorksScope()?.grandTotalDiscounted ?? 0) > (manualWorksScope()?.grandTotalDiscounted ?? 0)">
+                  Std: {{ formatCurrency(manualWorksScope()?.grandTotalStandard ?? manualWorksScope()?.grandTotalDiscounted ?? 0) }}
+                </p>
               } @else {
                 <p class="text-lg font-bold text-stone-500 mt-0.5">Not Added</p>
                 <p class="text-[10px] text-stone-500">₹0 in quote</p>
@@ -988,14 +968,19 @@ import addonsData from '../../data/addons.json';
             <div>
               <span class="text-stone-400">3. Modular Woodwork:</span>
               <p class="text-lg font-bold text-white mt-0.5">{{ formatCurrency(woodworkScope()?.grandTotalDiscounted || 0) }}</p>
-              @if ((woodworkScope()?.savingsTotal || 0) > 0) {
-                <p class="text-[10px] text-stone-400 line-through">Std: {{ formatCurrency(woodworkScope()?.grandTotalStandard || 0) }}</p>
-              }
+              <p class="text-[10px] text-stone-400"
+                 [class.line-through]="(woodworkScope()?.grandTotalStandard ?? woodworkScope()?.grandTotalDiscounted ?? 0) > (woodworkScope()?.grandTotalDiscounted ?? 0)">
+                Std: {{ formatCurrency(woodworkScope()?.grandTotalStandard ?? woodworkScope()?.grandTotalDiscounted ?? 0) }}
+              </p>
             </div>
             <div>
               <span class="text-stone-400">4. Kitchen Accessories:</span>
               @if (project()?.scopes?.accessories && (accessoryScope()?.total || 0) > 0) {
                 <p class="text-lg font-bold text-white mt-0.5">{{ formatCurrency(accessoryScope()?.total || 0) }}</p>
+                <p class="text-[10px] text-stone-400"
+                   [class.line-through]="(accessoryScope()?.subtotalStandard ?? accessoryScope()?.total ?? 0) > (accessoryScope()?.total ?? 0)">
+                  Std: {{ formatCurrency(accessoryScope()?.subtotalStandard ?? accessoryScope()?.total ?? 0) }}
+                </p>
                 <p class="text-[10px] text-stone-400">{{ selectedAccessories().length }} items</p>
               } @else {
                 <p class="text-lg font-bold text-stone-500 mt-0.5">Not Selected</p>
@@ -1006,6 +991,10 @@ import addonsData from '../../data/addons.json';
               <span class="text-stone-400">5. Appliances:</span>
               @if (project()?.scopes?.appliances && (appliancesScope()?.total || 0) > 0) {
                 <p class="text-lg font-bold text-white mt-0.5">{{ formatCurrency(appliancesScope()?.total || 0) }}</p>
+                <p class="text-[10px] text-stone-400"
+                   [class.line-through]="(appliancesScope()?.subtotalStandard ?? appliancesScope()?.total ?? 0) > (appliancesScope()?.total ?? 0)">
+                  Std: {{ formatCurrency(appliancesScope()?.subtotalStandard ?? appliancesScope()?.total ?? 0) }}
+                </p>
                 <p class="text-[10px] text-stone-400">{{ selectedAppliances().length }} items</p>
               } @else {
                 <p class="text-lg font-bold text-stone-500 mt-0.5">Not Selected</p>
@@ -1016,6 +1005,10 @@ import addonsData from '../../data/addons.json';
               <span class="text-stone-400">6. Others:</span>
               @if (project()?.scopes?.others && (othersScope()?.total || 0) > 0) {
                 <p class="text-lg font-bold text-white mt-0.5">{{ formatCurrency(othersScope()?.total || 0) }}</p>
+                <p class="text-[10px] text-stone-400"
+                   [class.line-through]="(othersScope()?.subtotalStandard ?? othersScope()?.total ?? 0) > (othersScope()?.total ?? 0)">
+                  Std: {{ formatCurrency(othersScope()?.subtotalStandard ?? othersScope()?.total ?? 0) }}
+                </p>
                 <p class="text-[10px] text-stone-400">{{ selectedOthers().length }} items</p>
               } @else {
                 <p class="text-lg font-bold text-stone-500 mt-0.5">Not Selected</p>
@@ -1053,7 +1046,7 @@ import addonsData from '../../data/addons.json';
                   <td class="py-2 px-4 text-right font-extrabold text-stone-900">{{ formatCurrency(m.amount) }}</td>
                 </tr>
               }
-              <tr class="bg-stone-50 font-bold border-t border-stone-200">
+              <tr class="bg-amber-100 font-bold border-t-2 border-amber-400">
                 <td colspan="2" class="py-2 px-4 text-stone-900 uppercase">TOTAL MILESTONE AMOUNT:</td>
                 <td class="py-2 px-4 text-right text-stone-900 text-sm font-extrabold">{{ formatCurrency(paymentMilestoneTotal()) }}</td>
               </tr>
@@ -1062,7 +1055,7 @@ import addonsData from '../../data/addons.json';
         </div>
 
         <!-- BANK DETAILS & T&C -->
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8 text-xs">
+        <div class="grid grid-cols-1 gap-6 mb-8 text-xs">
           <!-- Bank Details -->
           <div [class]="themeStyles().infoCardClass">
             <p class="font-bold text-stone-900 text-xs uppercase tracking-wider mb-2">NEFT / RTGS BANK TRANSFER DETAILS</p>
@@ -1330,6 +1323,10 @@ export class PreviewPageComponent implements OnInit {
     return this.pricingService.formatCurrency(val);
   }
 
+  workItemDescription(item: WoodworkLineItem): string {
+    return getWoodworkItemDescription(item);
+  }
+
   formatAddonSpec(line: AddonLineItem, billableSft = 0): string {
     return this.pricingService.formatAddonLineSpec(line, billableSft);
   }
@@ -1373,7 +1370,7 @@ export class PreviewPageComponent implements OnInit {
     try {
       const p = this.project();
       const safeNum = p?.quotationNumber ? p.quotationNumber.replace(/[^a-zA-Z0-9-]/g, '') : 'Quote';
-      await this.exportService.downloadQuotationPDF('quotation-printable', `LA-ITALIYA-Quotation-${safeNum}`);
+      await this.exportService.downloadQuotationPDF('quotation-printable', `LA-ITALIYA-Quotation-${safeNum}`, 'landscape');
     } finally {
       this.isGeneratingPdf.set(false);
     }

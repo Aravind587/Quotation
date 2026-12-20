@@ -5,6 +5,7 @@ import {
 } from '../models';
 import { PricingService } from './pricing.service';
 import { getEffectiveHingeBrand } from '../data/rateCard';
+import { downloadQuotationPDF as exportQuotationPDF } from '../utils/pdf-export';
 
 @Injectable({ providedIn: 'root' })
 export class ExportService {
@@ -138,51 +139,12 @@ export class ExportService {
     XLSX.utils.book_append_sheet(wb, ws, sheetName);
   }
 
-  async downloadQuotationPDF(elementId = 'quotation-printable', filename = 'quotation'): Promise<void> {
-    const [{ default: jsPDF }, { default: html2canvas }] = await Promise.all([
-      import('jspdf'),
-      import('html2canvas'),
-    ]);
-    const element = document.getElementById(elementId);
-    if (!element) { console.error(`Element #${elementId} not found`); return; }
-
-    const originalOverflow = element.style.overflow;
-    const originalMaxH = element.style.maxHeight;
-    element.style.overflow = 'visible';
-    element.style.maxHeight = 'none';
-
-    try {
-      const canvas = await html2canvas(element, {
-        scale: 2, useCORS: true, logging: false, backgroundColor: '#ffffff',
-      });
-      element.style.overflow = originalOverflow;
-      element.style.maxHeight = originalMaxH;
-
-      const imgData = canvas.toDataURL('image/png');
-      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-      const pageWidth = pdf.internal.pageSize.getWidth();
-      const pageHeight = pdf.internal.pageSize.getHeight();
-      const margin = 10;
-      const contentWidth = pageWidth - margin * 2;
-      const scaledImgWidth = contentWidth;
-      const scaledImgHeight = (canvas.height / canvas.width) * scaledImgWidth;
-      const usablePageHeight = pageHeight - margin * 2;
-      let yPosition = 0, pageNum = 0;
-
-      while (yPosition < scaledImgHeight) {
-        if (pageNum > 0) pdf.addPage();
-        pdf.addImage(imgData, 'PNG', margin, margin - yPosition, scaledImgWidth, scaledImgHeight);
-        pdf.setFillColor(255, 255, 255);
-        pdf.rect(0, pageHeight - margin + 0.5, pageWidth, margin + 1, 'F');
-        yPosition += usablePageHeight;
-        pageNum++;
-      }
-      pdf.save(`${filename}.pdf`);
-    } catch (err) {
-      element.style.overflow = originalOverflow;
-      element.style.maxHeight = originalMaxH;
-      throw err;
-    }
+  async downloadQuotationPDF(
+    elementId = 'quotation-printable',
+    filename = 'quotation',
+    orientation: 'portrait' | 'landscape' = 'landscape',
+  ): Promise<void> {
+    return exportQuotationPDF(elementId, filename, orientation);
   }
 
   printQuotation(): void { window.print(); }
@@ -209,7 +171,7 @@ export class ExportService {
         fcRows.push([`Site: ${project.client?.address || 'Hyderabad'}`, '', `Date: ${new Date().toLocaleDateString('en-IN')}`]);
         fcRows.push([]);
 
-        fcRows.push(['S.No', 'Room Name', 'Length (ft)', 'Width (ft)', 'Area', 'Wastage %', 'Billable Sft (Round -1)', 'Iterations', 'Total RFT', 'Rate (₹/sft)', 'Total Amount (₹)']);
+        fcRows.push(['S.No', 'Room Name', 'Description', 'Length (ft)', 'Width (ft)', 'Area', 'Wastage %', 'Billable Sft (Round -1)', 'Iterations', 'Total RFT', 'Rate (₹/sft)', 'Total Amount (₹)']);
 
         let computedTotalRft = 0;
         fc.rooms.forEach((r, idx) => {
@@ -218,6 +180,7 @@ export class ExportService {
           fcRows.push([
             idx + 1,
             r.roomName,
+            r.description || '',
             r.length,
             r.width,
             r.grossArea,

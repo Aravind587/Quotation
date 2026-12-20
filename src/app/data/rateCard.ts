@@ -182,6 +182,65 @@ export const WOODWORK_PRODUCT_SUGGESTIONS: string[] = [
   'Toilet-door-above unit',
 ];
 
+export const WOODWORK_PRODUCT_DESCRIPTIONS: Readonly<Record<string, string>> = {
+  'back panel / back wall': 'Decorative backing panel or wall cladding fitted behind cabinetry.',
+  'back wall': 'Decorative feature-wall cladding finished to the selected specification.',
+  'back wall / panel / arch': 'Decorative wall panel or arch feature made to suit the room layout.',
+  'base unit': 'Floor-standing cabinet with internal storage and front shutters or drawers.',
+  'base unit - box': 'Base cabinet carcass with internal partitions, prepared for its selected fronts.',
+  'bed back wall': 'Decorative headboard wall panel fitted behind the bed.',
+  'bedside table': 'Compact bedside storage unit with a top surface and configured storage.',
+  'drawers': 'Cabinet drawer assembly sized to the unit, with the selected drawer hardware.',
+  'dresser base unit': 'Dresser or vanity base cabinet with configured internal storage.',
+  'frame & shutters': 'Cabinet frame with matching hinged shutter fronts.',
+  'glass shutters': 'Cabinet shutter fronts with glass panels in the selected frame and finish.',
+  'gypsum packing above arch': 'Gypsum framework and packing above the arch for a finished transition.',
+  'loft - box': 'Overhead loft cabinet carcass configured to the available space.',
+  'loft frame & shutter': 'Overhead loft frame with matching access shutters.',
+  'loft unit': 'Overhead storage cabinet fitted above the main cabinetry.',
+  'mirror panel': 'Decorative mirror panel fitted to the specified wall area.',
+  'mirror paneling': 'Wall paneling incorporating mirror sections.',
+  'mirror with panel': 'Mirror fitted over a decorative backing panel.',
+  'mirror with paneling': 'Mirror integrated with decorative wall paneling.',
+  'mirror with storage': 'Mirror cabinet with concealed storage behind the mirror.',
+  'openable wardrobe': 'Hinged-door wardrobe with configured internal storage.',
+  'panel beading': 'Decorative beading detail fitted to the wall or panel layout.',
+  'paneling': 'Decorative wall paneling finished to the selected specification.',
+  'pooja door': 'Decorative pooja-area door with the selected wood and glass finish.',
+  'side box': 'Compact side cabinet with configured storage and front finish.',
+  'sliding mechanism': 'Sliding-door track and hardware set for wardrobe shutters.',
+  'sliding wardrobe': 'Wardrobe with sliding shutters and configured internal storage.',
+  'slim profile shutters': 'Slim-frame glass shutters for cabinetry or display storage.',
+  'sofa back wall': 'Decorative feature wall paneling behind the sofa.',
+  'study ledge': 'Wall-mounted study desk or ledge made to the specified dimensions.',
+  'tall unit': 'Full-height cabinet for pantry or general storage.',
+  'texture paint': 'Decorative textured paint finish applied to the specified wall area.',
+  'toilet-door-above unit': 'Overhead storage cabinet fitted above the toilet doorway.',
+  'wall unit': 'Wall-mounted cabinet with configured shelves and shutter fronts.',
+  'wall unit - box': 'Wall cabinet carcass with internal partitions, prepared for its selected fronts.',
+  'wallpaper': 'Decorative wallpaper covering applied to the specified wall area.',
+  'wardrobe/quadro drawers': 'Wardrobe drawer pack fitted with the selected Quadro runner system.',
+};
+
+export function getWoodworkItemDescription(
+  item: Pick<WoodworkLineItem, 'product' | 'finish' | 'description' | 'remarks'>
+): string {
+  const description = item.description?.trim();
+  if (description) return description;
+
+  const remarks = item.remarks?.trim();
+  if (remarks) return remarks;
+
+  const product = item.product.trim();
+  const knownDescription = WOODWORK_PRODUCT_DESCRIPTIONS[product.toLowerCase()];
+  if (knownDescription) return knownDescription;
+
+  const finish = item.finish.trim();
+  return finish
+    ? `${product} made to the specified dimensions with a ${finish} finish.`
+    : `${product} made to the specified dimensions.`;
+}
+
 export interface RateCardItem {
   id: string;
   product: string;

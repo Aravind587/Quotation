@@ -837,6 +837,7 @@ import {
                       <tr>
                         <th class="py-2.5 px-2 w-12">#</th>
                         <th class="py-2.5 px-2 w-[160px]">Room Name</th>
+                        <th class="py-2.5 px-2 w-[180px]">Description</th>
                         <th class="py-2.5 px-1.5">Length (ft)</th>
                         <th class="py-2.5 px-1.5">Width (ft)</th>
                         <th class="py-2.5 px-1.5">Area</th>
@@ -862,6 +863,12 @@ import {
                             <input type="text" [(ngModel)]="room.roomName" (blur)="onFalseCeilingChanged()"
                                    aria-label="Room Name"
                                    class="w-[148px] text-xs font-semibold text-stone-800 bg-transparent border-b border-transparent hover:border-stone-300 focus:border-stone-400 focus:outline-none" />
+                          </td>
+                          <td class="py-2.5 px-2 w-[180px]">
+                            <input type="text" [(ngModel)]="room.description" (blur)="onFalseCeilingChanged()"
+                                   placeholder="e.g. Gypsum, L-shape ceiling..."
+                                   aria-label="Description"
+                                   class="w-[168px] text-xs text-stone-600 bg-transparent border-b border-transparent hover:border-stone-300 focus:border-stone-400 focus:outline-none" />
                           </td>
                           <td class="py-2.5 px-1.5">
                             <input type="number" step="0.5" min="0" [(ngModel)]="room.length" (ngModelChange)="onCeilingDimensionChange(room)"
