@@ -1,6 +1,7 @@
 node_modules
 dist
 dist-ssr
+.angular/cache/
 *.local
 .env
 .env.*
