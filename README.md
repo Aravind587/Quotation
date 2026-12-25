@@ -85,6 +85,9 @@ Edit `ratePerUnit` in the relevant entry in `qualityTiers.json`.
 ### Change GST or company details
 Edit `settings.json`.
 
+### Manage quality tiers and finish rates
+Open **Settings → Products & Pricing → Quality & Finish Pricing** to add custom quality tiers, then choose a quality to add finish names and rates per square foot. These additions save immediately and appear in the quotation builder's product selectors.
+
 ### Add/deactivate a promo code
 Edit `promoCodes.json`. Set `"active": false` to disable a code without deleting it.
 
@@ -141,12 +144,9 @@ Or connect your Git repo and set:
 Add a `netlify.toml` for SPA routing (already included).
 
 ### GitHub Pages
-```bash
-npm install -g gh-pages
-# In package.json add: "homepage": "https://<username>.github.io/<repo>"
-npm run build
-npx gh-pages -d dist
-```
+Pushing to the `AngularMigration` branch automatically builds the Angular app and publishes it to `gh-pages`.
+
+Live site: https://aravind587.github.io/Quotation/
 
 ---
 

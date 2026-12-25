@@ -1,0 +1,6 @@
+BUILD SUCCESS
+Date: 2026-12-18 00:10:26
+Configuration: production
+Output: D:\Projects\Quotation\dist\quotation-ng
+Warnings: pre-existing third-party CommonJS warnings from canvg/jspdf (no new errors)
+Changes: Added description field to WoodworkLineItem model, pricing service, builder UI, preview table, and Excel export

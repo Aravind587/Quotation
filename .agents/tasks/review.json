@@ -1,0 +1,9 @@
+{
+  "verdict": "APPROVED",
+  "findings": [
+    "Dimension-clear removes manually-added items — autoApplyFalseCeiling unconditionally strips false-ceiling and led-rope-light when dimensions are zeroed, even items the user added via the product toggle. Mark auto-added items (e.g. autoAdded: true on RoomItem) before filtering.",
+    "Tier stamped at save time, not item time — auto-applied items always take this.selectedTier() at the moment Save & Apply is clicked, silently re-tiering items from a prior save. Remove the 'tier' override on the update branch or lock to project().tier.",
+    "LED rope not removed when ledRopeLength is cleared but length/width remain — inside the positive-dimension branch there is no code to remove an existing led-rope-light item when ledRope === 0, leaving a stale priced item in the quotation. Add an else branch to filter out the LED rope item when ledRope is 0."
+  ],
+  "reviewDoc": "d:\\Projects\\Quotation\\.agents\\tasks\\review-doc.md"
+}
