@@ -191,7 +191,16 @@ export interface Room {
 }
 
 export type ProjectStatus = 'Draft' | 'Sent' | 'Approved';
-export type QuotationPdfTheme = 'LEFT' | 'CENTER' | 'RIGHT' | 'EXECUTIVE';
+export type QuotationPdfTheme =
+  | 'ECONOMY'
+  | 'STANDARD'
+  | 'PREMIUM'
+  | 'LUXURY'
+  | 'LEFT'
+  | 'CENTER'
+  | 'RIGHT'
+  | 'EXECUTIVE'
+  | 'SAGE';
 export type ProjectTier = string;
 export type BuilderScopeTab =
   | 'FALSE_CEILING'

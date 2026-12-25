@@ -2850,6 +2850,14 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
     );
   }
 
+  private tierToPdfTheme(tier: ProjectTier | undefined): 'ECONOMY' | 'STANDARD' | 'PREMIUM' | 'LUXURY' {
+    const key = (tier || '').trim().toLowerCase();
+    if (key === 'economy') return 'ECONOMY';
+    if (key === 'premium') return 'PREMIUM';
+    if (key === 'luxury') return 'LUXURY';
+    return 'STANDARD';
+  }
+
   onProjectTierChange(newTier: ProjectTier): void {
     const proj = this.project();
     if (!proj) return;
@@ -2863,8 +2871,12 @@ export class BuilderPageComponent implements OnInit, OnDestroy {
       ? this.recalcWorkScopeForTier(proj.manualWorksScope, prevTier, newTier, 'MANUAL_WORKS')
       : undefined;
 
+    const prevAutoTheme = this.tierToPdfTheme(prevTier);
+    const shouldSyncPdfTheme = !proj.pdfTheme || proj.pdfTheme === prevAutoTheme;
+
     this.projectService.updateProject(proj.id, {
       tier: newTier,
+      ...(shouldSyncPdfTheme ? { pdfTheme: this.tierToPdfTheme(newTier) } : {}),
       ...(updatedWoodwork ? { woodworkScope: updatedWoodwork } : {}),
       ...(updatedManualWorks ? { manualWorksScope: updatedManualWorks } : {}),
     });

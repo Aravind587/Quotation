@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import type { WorkBook } from 'xlsx';
 import {
   CartItem, LineItemResult, QuotationTotals, CustomerDetails, Settings,
   Project, Product, QualityTier, Addon, WoodworkScope, AccessoryScope
@@ -142,9 +143,10 @@ export class ExportService {
   async downloadQuotationPDF(
     elementId = 'quotation-printable',
     filename = 'quotation',
-    orientation: 'portrait' | 'landscape' = 'landscape',
+    orientation: 'portrait' | 'landscape' = 'portrait',
+    footerLeftText = '',
   ): Promise<void> {
-    return exportQuotationPDF(elementId, filename, orientation);
+    return exportQuotationPDF(elementId, filename, orientation, footerLeftText);
   }
 
   printQuotation(): void { window.print(); }
@@ -156,6 +158,46 @@ export class ExportService {
     qualityTiers: QualityTier[];
     addons: Addon[];
   }): Promise<void> {
+    const XLSX = await import('xlsx');
+    const { project, settings } = params;
+    const workbook = await this.buildProjectXLSX(params);
+    const hasScopeWorkbook = Boolean(project.woodworkScope || project.falseCeilingScope || project.manualWorksScope);
+    const filename = hasScopeWorkbook
+      ? `${settings.companyName.replace(/\s+/g, '-')}-Quotation-${project.quotationNumber ? project.quotationNumber.replace(/[^a-zA-Z0-9-]/g, '') : 'Quote'}.xlsx`
+      : `${project.name.replace(/\s+/g, '-')}-Quotation.xlsx`;
+    XLSX.writeFile(workbook, filename);
+  }
+
+  async getProjectXLSXPreview(params: {
+    project: Project;
+    settings: Settings;
+    products: Product[];
+    qualityTiers: QualityTier[];
+    addons: Addon[];
+  }): Promise<Array<{ name: string; rows: unknown[][]; columnWidths: number[] }>> {
+    const XLSX = await import('xlsx');
+    const workbook = await this.buildProjectXLSX(params);
+    return workbook.SheetNames.map(name => {
+      const worksheet = workbook.Sheets[name];
+      return {
+        name,
+        rows: XLSX.utils.sheet_to_json(worksheet, {
+          header: 1,
+          raw: true,
+          defval: '',
+        }) as unknown[][],
+        columnWidths: (worksheet['!cols'] ?? []).map(column => column?.wch ?? 12),
+      };
+    });
+  }
+
+  private async buildProjectXLSX(params: {
+    project: Project;
+    settings: Settings;
+    products: Product[];
+    qualityTiers: QualityTier[];
+    addons: Addon[];
+  }): Promise<WorkBook> {
     const XLSX = await import('xlsx');
     const { project, settings } = params;
     const wb = XLSX.utils.book_new();
@@ -355,9 +397,7 @@ export class ExportService {
       wsSum['!cols'] = [{ wch: 48 }, { wch: 22 }, { wch: 28 }];
       XLSX.utils.book_append_sheet(wb, wsSum, 'SUMMARY & PAYMENT');
 
-      const safeNum = project.quotationNumber ? project.quotationNumber.replace(/[^a-zA-Z0-9-]/g, '') : 'Quote';
-      XLSX.writeFile(wb, `${settings.companyName.replace(/\s+/g, '-')}-Quotation-${safeNum}.xlsx`);
-      return;
+      return wb;
     }
 
     // Fallback legacy single-sheet export
@@ -367,6 +407,6 @@ export class ExportService {
     rows.push([`Quotation Ref: ${project.quotationNumber ?? 'Draft'}`]);
     const ws = XLSX.utils.aoa_to_sheet(rows);
     XLSX.utils.book_append_sheet(wb, ws, 'Quotation');
-    XLSX.writeFile(wb, `${project.name.replace(/\s+/g, '-')}-Quotation.xlsx`);
+    return wb;
   }
 }
